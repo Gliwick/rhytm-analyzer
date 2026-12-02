@@ -1,6 +1,7 @@
 """Audio onset detection, independent of the desktop interface."""
 
 from dataclasses import dataclass
+import math
 
 
 @dataclass(frozen=True)
@@ -14,7 +15,9 @@ class Analysis:
 class OnsetDetector:
     """Load audio and detect the timestamps of sound onsets using librosa."""
 
-    def detect(self, path: str) -> Analysis:
+    def detect(self, path: str, hop_length_ms: float = 10) -> Analysis:
+        if not math.isfinite(hop_length_ms) or hop_length_ms <= 0:
+            raise ValueError("Hop length must be a positive finite number of milliseconds.")
         # Loading librosa and its first analysis can take time, so defer the import.
         import librosa
 
@@ -22,8 +25,8 @@ class OnsetDetector:
         if not len(audio):
             raise ValueError("The selected file contains no audio samples.")
 
-        # Advance by 10 ms, rounded down to whole samples (at least one).
-        hop_length = max(1, sample_rate // 100)
+        # Round down to whole samples, with a minimum of one sample.
+        hop_length = max(1, math.floor(sample_rate * hop_length_ms / 1_000))
         envelope = librosa.onset.onset_strength(
             y=audio, sr=sample_rate, hop_length=hop_length
         )

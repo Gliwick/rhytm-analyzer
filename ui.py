@@ -1,5 +1,6 @@
 """Tkinter interface for selecting audio and presenting onset timestamps."""
 
+import math
 import queue
 import threading
 import tkinter as tk
@@ -70,6 +71,12 @@ class OnsetApp:
             self.denominators[denominator] = selected
             ttk.Checkbutton(denominator_frame, text=str(denominator), variable=selected).pack(side="left")
 
+        ttk.Label(settings, text="Hop length (ms)").grid(row=2, column=0, sticky="w", pady=(10, 0))
+        self.hop_length_ms = tk.StringVar(value="10")
+        ttk.Entry(settings, textvariable=self.hop_length_ms, width=10).grid(
+            row=2, column=1, padx=(6, 16), pady=(10, 0)
+        )
+
         self.filename = tk.StringVar(value="No file selected")
         filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
         filename_label.pack(fill="x", pady=(12, 8))
@@ -108,6 +115,17 @@ class OnsetApp:
         root.protocol("WM_DELETE_WINDOW", self.close)
 
     def choose_file(self) -> None:
+        try:
+            hop_length_ms = float(self.hop_length_ms.get())
+            if not math.isfinite(hop_length_ms) or hop_length_ms <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showerror(
+                "Invalid settings",
+                "Hop length must be a positive finite number of milliseconds.",
+                parent=self.root,
+            )
+            return
         path = filedialog.askopenfilename(
             parent=self.root,
             title="Select an audio file",
@@ -128,12 +146,12 @@ class OnsetApp:
         self.copy_button.configure(state="disabled")
         self.status.set("Analyzing audio… The first analysis may take a little longer.")
         self.progress.start(12)
-        threading.Thread(target=self.analyze, args=(path,), daemon=True).start()
+        threading.Thread(target=self.analyze, args=(path, hop_length_ms), daemon=True).start()
 
-    def analyze(self, path: str) -> None:
+    def analyze(self, path: str, hop_length_ms: float) -> None:
         # Tk widgets are accessed only on the main thread.
         try:
-            result = self.detector.detect(path)
+            result = self.detector.detect(path, hop_length_ms=hop_length_ms)
         except Exception as error:
             self.results.put(error)
         else:
