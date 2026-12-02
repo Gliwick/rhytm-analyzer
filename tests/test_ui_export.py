@@ -1,0 +1,47 @@
+"""Tests for CSV export without a graphical display."""
+
+import csv
+from fractions import Fraction
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from ui import OnsetApp
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        self.app = OnsetApp.__new__(OnsetApp)
+        self.app.path = "/audio/example.track.wav"
+        self.app.root = Mock()
+        self.app.status = Mock()
+        self.app.timestamps = (1_250_000, 62_500_000)
+        self.app.notes = [Fraction(1, 2), Fraction(1, 4)]
+
+    @patch("ui.filedialog.asksaveasfilename")
+    def test_exports_displayed_values_and_defaults(self, save_dialog):
+        with TemporaryDirectory() as directory:
+            destination = Path(directory) / "result.csv"
+            save_dialog.return_value = str(destination)
+            self.app.export_csv()
+            with destination.open(newline="", encoding="utf-8") as file:
+                self.assertEqual(list(csv.reader(file)), [
+                    ["Onset", "Timestamp ([m:]ss.mmm)", "Note value (beats)"],
+                    ["1", "1.250", "1/2"],
+                    ["2", "1:02.500", "1/4"],
+                ])
+        self.assertEqual(save_dialog.call_args.kwargs["initialdir"], "/audio")
+        self.assertEqual(save_dialog.call_args.kwargs["initialfile"], "example.track_notes.csv")
+
+    @patch("ui.filedialog.asksaveasfilename", return_value="")
+    def test_cancel_does_not_update_status(self, _save_dialog):
+        self.app.export_csv()
+        self.app.status.set.assert_not_called()
+
+    @patch("ui.messagebox.showerror")
+    @patch("ui.filedialog.asksaveasfilename", return_value="/missing/directory/out.csv")
+    def test_write_error_is_reported(self, _save_dialog, show_error):
+        self.app.export_csv()
+        show_error.assert_called_once()
+        self.app.status.set.assert_not_called()

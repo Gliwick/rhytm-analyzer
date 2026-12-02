@@ -10,15 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from onset import Analysis, OnsetDetector
 from note_values import NoteValue, note_values
-
-
-def format_time(microseconds: int) -> str:
-    """Format microseconds as seconds, with minutes when needed."""
-    seconds, milliseconds = divmod(round(microseconds / 1_000), 1_000)
-    minutes, seconds = divmod(seconds, 60)
-    if minutes:
-        return f"{minutes}:{seconds:02d}.{milliseconds:03d}"
-    return f"{seconds}.{milliseconds:03d}"
+from csv_export import export_notes_csv, format_time
 
 
 def calculated_wait_ms(bpm: float, denominators: tuple[int, ...]) -> float:
@@ -91,6 +83,11 @@ class OnsetApp:
             state="disabled",
         )
         self.copy_button.pack(side="right")
+        self.export_button = ttk.Button(
+            controls, text="Export CSV…", command=self.export_csv,
+            state="disabled",
+        )
+        self.export_button.pack(side="right", padx=(0, 8))
 
         settings = ttk.Frame(content)
         self.settings = settings
@@ -117,17 +114,24 @@ class OnsetApp:
         for selected in self.denominators.values():
             selected.trace_add("write", self.update_default_hop)
 
+        hop_field = ttk.Frame(settings)
+        hop_field.grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
+        ttk.Label(hop_field, text="Hop length (beats)").pack(side="left")
+        ttk.Entry(hop_field, textvariable=self.hop_numerator, width=4).pack(side="left", padx=(5, 0))
+        ttk.Label(hop_field, text="/").pack(side="left")
+        ttk.Entry(hop_field, textvariable=self.hop_denominator, width=5).pack(side="left")
+
         self.advanced_enabled = tk.BooleanVar(value=False)
         ttk.Checkbutton(settings, text="Advanced options", variable=self.advanced_enabled,
-                        command=self.toggle_advanced).grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
+                        command=self.toggle_advanced).grid(row=3, column=0, columnspan=5, sticky="w", pady=(10, 0))
         self.advanced_frame = ttk.Frame(content)
         self.advanced_fields = {}
         self.calculate_wait = tk.BooleanVar(value=False)
-        fields = (("hop_length", "Hop length (beats)"), ("pre_max", "Pre max (ms)"),
+        fields = (("pre_max", "Pre max (ms)"),
                   ("post_max", "Post max (ms)"), ("pre_avg", "Pre avg (ms)"),
                   ("post_avg", "Post avg (ms)"), ("wait", "Wait (ms)"),
                   ("delta", "Delta"))
-        for index, (name, label) in enumerate(fields):
+        for index, (name, label) in enumerate(fields, start=1):
             if name == "wait":
                 row, column = 2, 0
             elif name == "delta":
@@ -138,11 +142,6 @@ class OnsetApp:
             field.grid(row=row, column=column, columnspan=3 if name == "wait" else 1,
                        sticky="w", padx=(0, 12), pady=(4, 0))
             ttk.Label(field, text=label).pack(side="left")
-            if name == "hop_length":
-                ttk.Entry(field, textvariable=self.hop_numerator, width=4).pack(side="left", padx=(5, 0))
-                ttk.Label(field, text="/").pack(side="left")
-                ttk.Entry(field, textvariable=self.hop_denominator, width=5).pack(side="left")
-                continue
             variable = tk.StringVar()
             self.advanced_fields[name] = variable
             entry = ttk.Entry(field, textvariable=variable, width=7)
@@ -290,6 +289,7 @@ class OnsetApp:
         self.table.delete(*self.table.get_children())
         self.choose_button.configure(state="disabled")
         self.copy_button.configure(state="disabled")
+        self.export_button.configure(state="disabled")
         self.status.set("Analyzing audio… The first analysis may take a little longer.")
         self.progress.start(12)
         threading.Thread(target=self.analyze, args=(path, options), daemon=True).start()
@@ -352,12 +352,34 @@ class OnsetApp:
             self.table.insert("", "end", values=(number, format_time(timestamp),
                                                  f"{note.numerator}/{note.denominator}"))
         self.copy_button.configure(state="normal" if notes else "disabled")
+        self.export_button.configure(state="normal" if notes else "disabled")
         self.status.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
 
     def copy_timestamps(self) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append("\n".join(f"{note.numerator}/{note.denominator}" for note in self.notes))
         self.status.set(f"Copied {len(self.notes)} note values.")
+
+    def export_csv(self) -> None:
+        if self.path is None or not self.notes:
+            return
+        audio_path = Path(self.path)
+        path = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Export note values",
+            initialdir=str(audio_path.parent),
+            initialfile=f"{audio_path.stem}_notes.csv",
+            defaultextension=".csv",
+            filetypes=[("CSV files", "*.csv"), ("All files", "*")],
+        )
+        if not path:
+            return
+        try:
+            export_notes_csv(path, self.timestamps, self.notes)
+        except OSError as error:
+            messagebox.showerror("Export failed", str(error), parent=self.root)
+            return
+        self.status.set(f"Exported {len(self.notes)} note values to {Path(path).name}.")
 
     def close(self) -> None:
         self.root.after_cancel(self.poll_id)
