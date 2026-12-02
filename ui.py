@@ -86,14 +86,21 @@ class OnsetApp:
                         command=self.toggle_advanced).grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
         self.advanced_frame = ttk.Frame(content)
         self.advanced_fields = {}
+        self.calculate_wait = tk.BooleanVar(value=False)
         fields = (("hop_length_ms", "Hop length (ms)"), ("pre_max", "Pre max (ms)"),
                   ("post_max", "Post max (ms)"), ("pre_avg", "Pre avg (ms)"),
                   ("post_avg", "Post avg (ms)"), ("wait", "Wait (ms)"),
                   ("delta", "Delta"))
         for index, (name, label) in enumerate(fields):
-            row, column = divmod(index, 3)
+            if name == "wait":
+                row, column = 2, 0
+            elif name == "delta":
+                row, column = 1, 2
+            else:
+                row, column = divmod(index, 3)
             field = ttk.Frame(self.advanced_frame)
-            field.grid(row=row, column=column, sticky="w", padx=(0, 12), pady=(4, 0))
+            field.grid(row=row, column=column, columnspan=3 if name == "wait" else 1,
+                       sticky="w", padx=(0, 12), pady=(4, 0))
             ttk.Label(field, text=label).pack(side="left")
             variable = tk.StringVar()
             self.advanced_fields[name] = variable
@@ -101,13 +108,12 @@ class OnsetApp:
             entry.pack(side="left", padx=(5, 0))
             if name == "wait":
                 self.wait_entry = entry
-        self.calculate_wait = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            self.advanced_frame, text="Calculate based on minimum note value",
-            variable=self.calculate_wait, command=self.toggle_calculated_wait,
-        ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+                ttk.Checkbutton(
+                    field, text="Calculate based on minimum note value",
+                    variable=self.calculate_wait, command=self.toggle_calculated_wait,
+                ).pack(side="left", padx=(5, 0))
         ttk.Label(self.advanced_frame, text="Leave blank for librosa defaults.").grid(
-            row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         self.filename = tk.StringVar(value="No file selected")
         filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
