@@ -89,6 +89,14 @@ class NoteValuesTests(unittest.TestCase):
                 self.assertEqual(len(notes), 10)
                 self.assertEqual(sum(note.microseconds for note in notes), 10 * interval)
 
+    def test_accumulation_does_not_round_each_note_to_microseconds(self):
+        beat_us = 60_000_000 / 137
+        timestamps = [round(i * beat_us / 2) for i in range(101)]
+        # Just below the midpoint between a half-beat and a full beat.
+        timestamps.append(round(50 * beat_us + 0.75 * beat_us - 3))
+        notes = note_values(timestamps, 137, (2,))
+        self.assertEqual((notes[-1].numerator, notes[-1].denominator), (1, 2))
+
     def test_accumulation_starts_at_first_retained_onset(self):
         notes = note_values([0, 900_000, 1_200_000, 1_500_000, 1_800_000],
                             120, (2,), offset_ms=800)
@@ -100,6 +108,22 @@ class NoteValuesTests(unittest.TestCase):
                             120, (2,))
         self.assertEqual([note.microseconds for note in notes],
                          [2_000_000, 3_250_000, 250_000, 500_000])
+
+    def test_crossing_beat_combines_remaining_beat_and_allowed_fraction(self):
+        notes = note_values([0, 166_667, 625_000, 1_625_000], 120, (3, 4))
+        self.assertEqual([(note.numerator, note.denominator) for note in notes],
+                         [(1, 3), (11, 12), (2, 1)])
+        self.assertEqual([note.microseconds for note in notes],
+                         [166_667, 458_333, 1_000_000])
+
+    def test_combined_note_can_have_denominator_above_allowed_maximum(self):
+        notes = note_values([0, 250_000, 666_667, 833_333], 120, (2, 3))
+        self.assertEqual([(note.numerator, note.denominator) for note in notes],
+                         [(1, 2), (5, 6), (1, 3)])
+
+    def test_note_can_end_at_next_beat(self):
+        notes = note_values([0, 166_667, 500_000], 120, (3, 4))
+        self.assertEqual((notes[-1].numerator, notes[-1].denominator), (2, 3))
 
     def test_invalid_offset(self):
         for offset in (-1, float("nan"), float("inf"), float("-inf")):

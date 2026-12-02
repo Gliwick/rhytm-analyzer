@@ -35,10 +35,9 @@ def note_values(
     Offset is the analysis start relative to the file, in milliseconds. Onsets
     before it are ignored. The first retained onset anchors the accumulated
     note duration; each subsequent onset is matched relative to that running
-    total. For durations over two beats, the remainder is matched and added
-    back to the complete two-beat portions.
+    total. A note crossing a beat is composed of the fraction up to that
+    beat, whole beats, and an allowed fraction after the last beat.
     """
-    from bisect import bisect_left
     from fractions import Fraction
     import math
 
@@ -46,34 +45,26 @@ def note_values(
     if not math.isfinite(offset_ms) or offset_ms < 0:
         raise ValueError("Offset must be a non-negative finite number.")
     onsets = [t for t in timestamps if offset_ms * 1_000 <= t]
-    accumulated = onsets[0] if onsets else 0
-    positions = [value.microseconds for value in values]
-    two_beats = 120_000_000 / bpm
+    accumulated = Fraction(0)
+    anchor = onsets[0] if onsets else 0
+    beat_us = 60_000_000 / bpm
+    fractions = [Fraction(value.numerator, value.denominator) for value in values
+                 if value.numerator < value.denominator]
     result = []
     for onset in onsets[1:]:
-        duration = onset - accumulated
-        whole_parts = 0
-        target = duration
-        if duration > two_beats:
-            whole_parts, target = divmod(duration, two_beats)
-            whole_parts = int(whole_parts)
-            if target == 0:
-                result.append(NoteValue(whole_parts * 2, 1, round(whole_parts * two_beats)))
-                accumulated += result[-1].microseconds
-                continue
-        index = bisect_left(positions, target)
-        if index == len(values):
-            index -= 1
-        elif index and target - positions[index - 1] <= positions[index] - target:
-            index -= 1
-        matched = values[index]
-        if whole_parts:
-            fraction = Fraction(matched.numerator, matched.denominator) + 2 * whole_parts
-            result.append(NoteValue(
-                fraction.numerator, fraction.denominator,
-                round(float(fraction) * 60_000_000 / bpm),
-            ))
-        else:
-            result.append(matched)
-        accumulated += result[-1].microseconds
+        duration = onset - anchor - float(accumulated) * beat_us
+        until_beat = (-accumulated) % 1
+        # Before the next beat, retain the ordinary allowed note values.
+        candidates = {f for f in fractions if f < until_beat}
+        # Include the beat itself, then allowed subdivisions in nearby beats.
+        whole = max(0, math.floor(duration / beat_us - float(until_beat)))
+        for beats in {0, max(0, whole - 1), whole, whole + 1}:
+            for remainder in [Fraction(0), *fractions]:
+                candidate = until_beat + beats + remainder
+                if candidate > 0:
+                    candidates.add(candidate)
+        fraction = min(candidates, key=lambda f: (abs(float(f) * beat_us - duration), f))
+        result.append(NoteValue(fraction.numerator, fraction.denominator,
+                                round(float(fraction) * beat_us)))
+        accumulated += fraction
     return result
