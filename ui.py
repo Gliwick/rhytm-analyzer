@@ -36,6 +36,8 @@ class OnsetApp:
         self.results: queue.Queue[Analysis | Exception] = queue.Queue()
         self.timestamps: tuple[int, ...] = ()
         self.analysis: Analysis | None = None
+        self.path: str | None = None
+        self.analysis_offset = 0.0
         self.notes: list[NoteValue] = []
         root.title("Rhythm — onset timestamps")
         root.geometry("700x660")
@@ -189,6 +191,7 @@ class OnsetApp:
     def choose_file(self) -> None:
         try:
             options = self.get_advanced_options()
+            options["offset_ms"] = self.get_offset()
         except ValueError as error:
             messagebox.showerror(
                 "Invalid settings",
@@ -207,6 +210,20 @@ class OnsetApp:
         if not path:
             return
 
+        self.path = path
+        self.start_analysis(path, options)
+
+    def get_offset(self) -> float:
+        try:
+            offset = float(self.offset.get())
+        except ValueError:
+            raise ValueError("Offset must be a non-negative finite number of milliseconds.") from None
+        if not math.isfinite(offset) or offset < 0:
+            raise ValueError("Offset must be a non-negative finite number of milliseconds.")
+        return offset
+
+    def start_analysis(self, path: str, options: dict[str, float]) -> None:
+        self.analysis_offset = options["offset_ms"]
         self.filename.set(Path(path).name)
         self.timestamps = ()
         self.analysis = None
@@ -253,7 +270,12 @@ class OnsetApp:
             return
         try:
             bpm = float(self.bpm.get())
-            offset = float(self.offset.get())
+            offset = self.get_offset()
+            if offset != self.analysis_offset and self.path is not None:
+                options = self.get_advanced_options()
+                options["offset_ms"] = offset
+                self.start_analysis(self.path, options)
+                return
             denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
             timestamps = tuple(
                 t for t in self.analysis.timestamps

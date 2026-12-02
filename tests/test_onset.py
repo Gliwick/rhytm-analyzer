@@ -12,6 +12,7 @@ class OnsetDetectorTests(unittest.TestCase):
             with self.subTest(milliseconds=milliseconds):
                 librosa = Mock()
                 librosa.load.return_value = ([0] * 441, 44_100)
+                librosa.onset.onset_strength.return_value = [1, 2]
                 librosa.onset.onset_detect.return_value = [0.01]
                 with patch.dict("sys.modules", {"librosa": librosa}):
                     result = OnsetDetector().detect("audio.wav", milliseconds)
@@ -22,6 +23,31 @@ class OnsetDetectorTests(unittest.TestCase):
                 self.assertEqual(result.timestamps, (10_000,))
                 self.assertEqual(result.duration, 0.01)
 
+    def test_offset_slices_envelope_and_restores_file_timestamps(self):
+        librosa = Mock()
+        librosa.load.return_value = ([0] * 1000, 1000)
+        librosa.onset.onset_strength.return_value = list(range(10))
+        librosa.onset.onset_detect.return_value = [0, 0.2]
+        with patch.dict("sys.modules", {"librosa": librosa}):
+            result = OnsetDetector().detect("audio.wav", 100, offset_ms=250)
+        self.assertEqual(librosa.onset.onset_detect.call_args.kwargs["onset_envelope"], list(range(3, 10)))
+        self.assertEqual(result.timestamps, (300_000, 500_000))
+        self.assertEqual(result.duration, 1)
+
+    def test_offset_after_envelope_raises_error(self):
+        librosa = Mock()
+        librosa.load.return_value = ([0] * 100, 1000)
+        librosa.onset.onset_strength.return_value = [1, 2]
+        with patch.dict("sys.modules", {"librosa": librosa}):
+            with self.assertRaisesRegex(ValueError, "Offset is beyond the available onset frames"):
+                OnsetDetector().detect("audio.wav", 100, offset_ms=200)
+        librosa.onset.onset_detect.assert_not_called()
+
+    def test_invalid_offset(self):
+        for offset in (-1, float("nan"), float("inf")):
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                OnsetDetector().detect("audio.wav", offset_ms=offset)
+
     def test_invalid_hop_length(self):
         for milliseconds in (0, -1, float("nan"), float("inf"), float("-inf")):
             with self.subTest(milliseconds=milliseconds), self.assertRaises(ValueError):
@@ -30,6 +56,7 @@ class OnsetDetectorTests(unittest.TestCase):
     def test_optional_peak_settings_and_default_hop(self):
         librosa = Mock()
         librosa.load.return_value = ([0] * 441, 44_100)
+        librosa.onset.onset_strength.return_value = [1, 2]
         librosa.onset.onset_detect.return_value = []
         with patch.dict("sys.modules", {"librosa": librosa}):
             OnsetDetector().detect("audio.wav", pre_max=30, post_max=0,
