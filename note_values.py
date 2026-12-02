@@ -30,11 +30,13 @@ def possible_note_values(bpm: float, denominators: tuple[int, ...]) -> list[Note
 def note_values(
     timestamps: Sequence[int], bpm: float, denominators: tuple[int, ...], offset_ms: float = 0
 ) -> list[NoteValue]:
-    """Approximate durations between consecutive onsets, excluding the last onset.
+    """Approximate note durations, correcting accumulated error at each onset.
 
     Offset is the analysis start relative to the file, in milliseconds. Onsets
-    before it are ignored. For durations over two beats, the remainder is
-    matched and added back to the complete two-beat portions.
+    before it are ignored. The first retained onset anchors the accumulated
+    note duration; each subsequent onset is matched relative to that running
+    total. For durations over two beats, the remainder is matched and added
+    back to the complete two-beat portions.
     """
     from bisect import bisect_left
     from fractions import Fraction
@@ -44,11 +46,12 @@ def note_values(
     if not math.isfinite(offset_ms) or offset_ms < 0:
         raise ValueError("Offset must be a non-negative finite number.")
     onsets = [t for t in timestamps if offset_ms * 1_000 <= t]
-    durations = [end - start for start, end in zip(onsets, onsets[1:])]
+    accumulated = onsets[0] if onsets else 0
     positions = [value.microseconds for value in values]
     two_beats = 120_000_000 / bpm
     result = []
-    for duration in durations:
+    for onset in onsets[1:]:
+        duration = onset - accumulated
         whole_parts = 0
         target = duration
         if duration > two_beats:
@@ -56,6 +59,7 @@ def note_values(
             whole_parts = int(whole_parts)
             if target == 0:
                 result.append(NoteValue(whole_parts * 2, 1, round(whole_parts * two_beats)))
+                accumulated += result[-1].microseconds
                 continue
         index = bisect_left(positions, target)
         if index == len(values):
@@ -71,4 +75,5 @@ def note_values(
             ))
         else:
             result.append(matched)
+        accumulated += result[-1].microseconds
     return result

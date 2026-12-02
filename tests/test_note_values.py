@@ -82,6 +82,25 @@ class NoteValuesTests(unittest.TestCase):
         )
         self.assertEqual(note_values(timestamps, 120, (2,), offset_ms=1001), [])
 
+    def test_accumulated_rounding_error_is_corrected(self):
+        for interval in (300_000, 450_000):
+            with self.subTest(interval=interval):
+                notes = note_values([i * interval for i in range(11)], 120, (2,))
+                self.assertEqual(len(notes), 10)
+                self.assertEqual(sum(note.microseconds for note in notes), 10 * interval)
+
+    def test_accumulation_starts_at_first_retained_onset(self):
+        notes = note_values([0, 900_000, 1_200_000, 1_500_000, 1_800_000],
+                            120, (2,), offset_ms=800)
+        self.assertEqual([note.microseconds for note in notes],
+                         [250_000, 250_000, 500_000])
+
+    def test_accumulation_includes_long_notes_and_exact_two_beat_portions(self):
+        notes = note_values([0, 2_000_000, 5_300_000, 5_600_000, 5_900_000],
+                            120, (2,))
+        self.assertEqual([note.microseconds for note in notes],
+                         [2_000_000, 3_250_000, 250_000, 500_000])
+
     def test_invalid_offset(self):
         for offset in (-1, float("nan"), float("inf"), float("-inf")):
             with self.subTest(offset=offset), self.assertRaises(ValueError):

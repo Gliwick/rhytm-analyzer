@@ -10,6 +10,13 @@ from analysis import Analysis, OnsetDetector
 from note_values import NoteValue, note_values
 
 
+def format_time(microseconds: int) -> str:
+    """Format a time in microseconds as minutes:seconds.milliseconds."""
+    seconds, milliseconds = divmod(round(microseconds / 1_000), 1_000)
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes}:{seconds:02d}.{milliseconds:03d}"
+
+
 class OnsetApp:
     """Display results and run the supplied detector in a background thread."""
 
@@ -59,7 +66,7 @@ class OnsetApp:
         denominator_frame.grid(row=1, column=1, columnspan=4, sticky="w", pady=(10, 0))
         self.denominators = {}
         for denominator in (2, 3, 4, 5, 6, 8, 12, 16):
-            selected = tk.BooleanVar(value=True)
+            selected = tk.BooleanVar(value=denominator == 12)
             self.denominators[denominator] = selected
             ttk.Checkbutton(denominator_frame, text=str(denominator), variable=selected).pack(side="left")
 
@@ -77,7 +84,7 @@ class OnsetApp:
             selectmode="extended",
         )
         self.table.heading("number", text="Onset")
-        self.table.heading("milliseconds", text="Timestamp (milliseconds)")
+        self.table.heading("milliseconds", text="Timestamp (m:ss.mmm)")
         self.table.heading("note", text="Note value (beats)")
         self.table.column("note", width=150, anchor="center")
         self.table.column("number", width=90, stretch=False, anchor="center")
@@ -173,10 +180,10 @@ class OnsetApp:
                                 if offset * 1_000 <= t < round(self.analysis.duration * 1_000_000))
         self.table.delete(*self.table.get_children())
         for number, (timestamp, note) in enumerate(zip(self.timestamps, notes), start=1):
-            self.table.insert("", "end", values=(number, f"{timestamp / 1_000:.3f}",
+            self.table.insert("", "end", values=(number, format_time(timestamp),
                                                  f"{note.numerator}/{note.denominator}"))
         self.copy_button.configure(state="normal" if notes else "disabled")
-        self.status.set(f"{len(notes)} note values · Audio duration: {self.analysis.duration:.2f} seconds")
+        self.status.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
 
     def copy_timestamps(self) -> None:
         self.root.clipboard_clear()
