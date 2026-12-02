@@ -26,6 +26,7 @@ class ExportTests(unittest.TestCase):
             save_dialog.return_value = str(destination)
             self.app.export_csv()
             with destination.open(newline="", encoding="utf-8") as file:
+                self.assertEqual(file.readline(), "sep=,\r\n")
                 self.assertEqual(list(csv.reader(file)), [
                     ["Onset", "Timestamp ([m:]ss.mmm)", "Note value (beats)"],
                     ["1", "1.250", "1/2"],
