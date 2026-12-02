@@ -3,6 +3,7 @@
 import math
 import queue
 import threading
+from fractions import Fraction
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -27,6 +28,31 @@ def calculated_wait_ms(bpm: float, denominators: tuple[int, ...]) -> float:
     if not denominators or any(d <= 0 for d in denominators):
         raise ValueError("Select at least one positive denominator.")
     return 60_000 / bpm / max(denominators) / 2
+
+
+def hop_length_ms(numerator: str, denominator: str, bpm: float,
+                  denominators: tuple[int, ...]) -> float:
+    """Validate a fraction of a beat and convert it to milliseconds."""
+    if not math.isfinite(bpm) or bpm <= 0:
+        raise ValueError("BPM must be a positive finite number.")
+    if not denominators or any(d <= 0 for d in denominators):
+        raise ValueError("Select at least one positive denominator.")
+    if not numerator.strip() or not denominator.strip():
+        raise ValueError("Hop length is required; enter both a numerator and denominator.")
+    try:
+        n, d = int(numerator), int(denominator)
+        if n <= 0 or d <= 0:
+            raise ValueError
+        value = Fraction(n, d)
+    except ValueError:
+        raise ValueError("Hop length must have a positive integer numerator and denominator.") from None
+    default = Fraction(1, math.lcm(*denominators))
+    if (default / value).denominator != 1:
+        raise ValueError("The default hop length must be a multiple of the entered hop length.")
+    result = float(value) * (60_000 / bpm)
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError("Hop length is too small or too large to represent.")
+    return result
 
 
 class OnsetApp:
@@ -85,13 +111,19 @@ class OnsetApp:
             self.denominators[denominator] = selected
             ttk.Checkbutton(denominator_frame, text=str(denominator), variable=selected).pack(side="left")
 
+        self.hop_numerator = tk.StringVar(value="1")
+        self.hop_denominator = tk.StringVar(value="12")
+        self._default_hop = ("1", "12")
+        for selected in self.denominators.values():
+            selected.trace_add("write", self.update_default_hop)
+
         self.advanced_enabled = tk.BooleanVar(value=False)
         ttk.Checkbutton(settings, text="Advanced options", variable=self.advanced_enabled,
                         command=self.toggle_advanced).grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
         self.advanced_frame = ttk.Frame(content)
         self.advanced_fields = {}
         self.calculate_wait = tk.BooleanVar(value=False)
-        fields = (("hop_length_ms", "Hop length (ms)"), ("pre_max", "Pre max (ms)"),
+        fields = (("hop_length", "Hop length (beats)"), ("pre_max", "Pre max (ms)"),
                   ("post_max", "Post max (ms)"), ("pre_avg", "Pre avg (ms)"),
                   ("post_avg", "Post avg (ms)"), ("wait", "Wait (ms)"),
                   ("delta", "Delta"))
@@ -106,6 +138,11 @@ class OnsetApp:
             field.grid(row=row, column=column, columnspan=3 if name == "wait" else 1,
                        sticky="w", padx=(0, 12), pady=(4, 0))
             ttk.Label(field, text=label).pack(side="left")
+            if name == "hop_length":
+                ttk.Entry(field, textvariable=self.hop_numerator, width=4).pack(side="left", padx=(5, 0))
+                ttk.Label(field, text="/").pack(side="left")
+                ttk.Entry(field, textvariable=self.hop_denominator, width=5).pack(side="left")
+                continue
             variable = tk.StringVar()
             self.advanced_fields[name] = variable
             entry = ttk.Entry(field, textvariable=variable, width=7)
@@ -116,7 +153,7 @@ class OnsetApp:
                     field, text="Calculate based on minimum note value",
                     variable=self.calculate_wait, command=self.toggle_calculated_wait,
                 ).pack(side="left", padx=(5, 0))
-        ttk.Label(self.advanced_frame, text="Leave blank for librosa defaults.").grid(
+        ttk.Label(self.advanced_frame, text="Blank pre max uses the minimum note duration; other blank fields use librosa defaults.").grid(
             row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         self.filename = tk.StringVar(value="No file selected")
@@ -156,6 +193,15 @@ class OnsetApp:
         self.poll_id = root.after(100, self.poll_results)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
+    def update_default_hop(self, *_args: object) -> None:
+        selected = tuple(d for d, variable in self.denominators.items() if variable.get())
+        current = (self.hop_numerator.get(), self.hop_denominator.get())
+        new_default = ("1", str(math.lcm(*selected))) if selected else ("", "")
+        if current == self._default_hop:
+            self.hop_numerator.set(new_default[0])
+            self.hop_denominator.set(new_default[1])
+        self._default_hop = new_default
+
     def toggle_advanced(self) -> None:
         if self.advanced_enabled.get():
             self.advanced_frame.pack(fill="x", pady=(6, 0), after=self.settings)
@@ -166,7 +212,15 @@ class OnsetApp:
         self.wait_entry.configure(state="disabled" if self.calculate_wait.get() else "normal")
 
     def get_advanced_options(self) -> dict[str, float]:
-        options = {}
+        try:
+            bpm = float(self.bpm.get())
+        except ValueError:
+            raise ValueError("BPM must be a positive finite number.") from None
+        denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
+        options = {"hop_length_ms": hop_length_ms(
+            self.hop_numerator.get(), self.hop_denominator.get(), bpm, denominators)}
+        max_peak_ms = 60_000 / bpm / max(denominators)
+        options["pre_max"] = max_peak_ms
         if self.advanced_enabled.get():
             for name, variable in self.advanced_fields.items():
                 if name == "wait" and self.calculate_wait.get():
@@ -178,8 +232,11 @@ class OnsetApp:
                     value = float(raw)
                 except ValueError:
                     raise ValueError("Advanced values must be numbers.") from None
-                if not math.isfinite(value) or value < 0 or (name == "hop_length_ms" and value == 0):
-                    raise ValueError("Advanced values must be finite and non-negative; hop length must be positive.")
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError("Advanced values must be finite and non-negative.")
+                if name in {"pre_max", "post_max"} and value >= max_peak_ms:
+                    raise ValueError(f"{name.replace('_', ' ').capitalize()} must be less than "
+                                     f"{max_peak_ms:g} ms (the minimum note duration).")
                 options[name] = value
             if self.calculate_wait.get():
                 try:
