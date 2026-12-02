@@ -18,11 +18,12 @@ class OnsetDetector:
         # Loading librosa and its first analysis can take time, so defer the import.
         import librosa
 
-        audio, sample_rate = librosa.load(path, sr=22050, mono=True)
+        audio, sample_rate = librosa.load(path, sr=None, mono=True)
         if not len(audio):
             raise ValueError("The selected file contains no audio samples.")
 
-        hop_length = 512
+        # Advance by 10 ms, rounded down to whole samples (at least one).
+        hop_length = max(1, sample_rate // 100)
         envelope = librosa.onset.onset_strength(
             y=audio, sr=sample_rate, hop_length=hop_length
         )

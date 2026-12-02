@@ -2,7 +2,7 @@
 
 import tkinter as tk
 
-from analysis import OnsetDetector
+from onset import OnsetDetector
 from ui import OnsetApp
 
 

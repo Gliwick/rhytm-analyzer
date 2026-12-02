@@ -6,7 +6,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from analysis import Analysis, OnsetDetector
+from onset import Analysis, OnsetDetector
 from note_values import NoteValue, note_values
 
 
