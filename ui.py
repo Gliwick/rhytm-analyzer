@@ -57,7 +57,6 @@ class OnsetApp:
         self.timestamps: tuple[int, ...] = ()
         self.analysis: Analysis | None = None
         self.path: str | None = None
-        self.analysis_offset = 0.0
         self.notes: list[NoteValue] = []
         root.title("Rhythm — onset timestamps")
         root.geometry("700x660")
@@ -98,7 +97,8 @@ class OnsetApp:
         ttk.Label(settings, text="Offset (ms)").grid(row=0, column=2, sticky="w")
         self.offset = tk.StringVar(value="0")
         ttk.Entry(settings, textvariable=self.offset, width=10).grid(row=0, column=3, padx=6)
-        ttk.Button(settings, text="Update notes", command=self.update_notes).grid(row=0, column=4, padx=10)
+        self.update_button = ttk.Button(settings, text="Update notes", command=self.update_notes)
+        self.update_button.grid(row=0, column=4, padx=10)
         ttk.Label(settings, text="Denominators").grid(row=1, column=0, sticky="w", pady=(10, 0))
         denominator_frame = ttk.Frame(settings)
         denominator_frame.grid(row=1, column=1, columnspan=4, sticky="w", pady=(10, 0))
@@ -281,13 +281,16 @@ class OnsetApp:
         return offset
 
     def start_analysis(self, path: str, options: dict[str, float]) -> None:
-        self.analysis_offset = options["offset_ms"]
+        self.analysis_settings = (float(self.bpm.get()),
+                                  tuple(d for d, selected in self.denominators.items() if selected.get()),
+                                  options["offset_ms"])
         self.filename.set(Path(path).name)
         self.timestamps = ()
         self.analysis = None
         self.notes = []
         self.table.delete(*self.table.get_children())
         self.choose_button.configure(state="disabled")
+        self.update_button.configure(state="disabled")
         self.copy_button.configure(state="disabled")
         self.export_button.configure(state="disabled")
         self.status.set("Analyzing audio… The first analysis may take a little longer.")
@@ -311,6 +314,7 @@ class OnsetApp:
         else:
             self.progress.stop()
             self.choose_button.configure(state="normal")
+            self.update_button.configure(state="normal")
             if isinstance(result, Exception):
                 self.status.set("Could not analyze this file. Choose another audio file.")
                 messagebox.showerror(
@@ -321,21 +325,25 @@ class OnsetApp:
                 )
             else:
                 self.analysis = result
-                self.update_notes()
+                self.display_notes()
         self.poll_id = self.root.after(100, self.poll_results)
 
     def update_notes(self) -> None:
+        if self.path is None:
+            return
+        try:
+            options = self.get_advanced_options()
+            options["offset_ms"] = self.get_offset()
+        except ValueError as error:
+            messagebox.showerror("Invalid settings", str(error), parent=self.root)
+            return
+        self.start_analysis(self.path, options)
+
+    def display_notes(self) -> None:
         if self.analysis is None:
             return
         try:
-            bpm = float(self.bpm.get())
-            offset = self.get_offset()
-            if offset != self.analysis_offset and self.path is not None:
-                options = self.get_advanced_options()
-                options["offset_ms"] = offset
-                self.start_analysis(self.path, options)
-                return
-            denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
+            bpm, denominators, offset = self.analysis_settings
             timestamps = tuple(
                 t for t in self.analysis.timestamps
                 if t < round(self.analysis.duration * 1_000_000)
