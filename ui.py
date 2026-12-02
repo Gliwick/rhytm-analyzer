@@ -18,6 +18,15 @@ def format_time(microseconds: int) -> str:
     return f"{minutes}:{seconds:02d}.{milliseconds:03d}"
 
 
+def calculated_wait_ms(bpm: float, denominators: tuple[int, ...]) -> float:
+    """Calculate half the shortest selected note duration in milliseconds."""
+    if not math.isfinite(bpm) or bpm <= 0:
+        raise ValueError("BPM must be a positive finite number.")
+    if not denominators or any(d <= 0 for d in denominators):
+        raise ValueError("Select at least one positive denominator.")
+    return 60_000 / bpm / max(denominators) / 2
+
+
 class OnsetApp:
     """Display results and run the supplied detector in a background thread."""
 
@@ -88,9 +97,17 @@ class OnsetApp:
             ttk.Label(field, text=label).pack(side="left")
             variable = tk.StringVar()
             self.advanced_fields[name] = variable
-            ttk.Entry(field, textvariable=variable, width=7).pack(side="left", padx=(5, 0))
+            entry = ttk.Entry(field, textvariable=variable, width=7)
+            entry.pack(side="left", padx=(5, 0))
+            if name == "wait":
+                self.wait_entry = entry
+        self.calculate_wait = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            self.advanced_frame, text="Calculate based on minimum note value",
+            variable=self.calculate_wait, command=self.toggle_calculated_wait,
+        ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(self.advanced_frame, text="Leave blank for librosa defaults.").grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+            row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         self.filename = tk.StringVar(value="No file selected")
         filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
@@ -135,22 +152,41 @@ class OnsetApp:
         else:
             self.advanced_frame.pack_forget()
 
+    def toggle_calculated_wait(self) -> None:
+        self.wait_entry.configure(state="disabled" if self.calculate_wait.get() else "normal")
+
+    def get_advanced_options(self) -> dict[str, float]:
+        options = {}
+        if self.advanced_enabled.get():
+            for name, variable in self.advanced_fields.items():
+                if name == "wait" and self.calculate_wait.get():
+                    continue
+                raw = variable.get().strip()
+                if not raw:
+                    continue
+                try:
+                    value = float(raw)
+                except ValueError:
+                    raise ValueError("Advanced values must be numbers.") from None
+                if not math.isfinite(value) or value < 0 or (name == "hop_length_ms" and value == 0):
+                    raise ValueError("Advanced values must be finite and non-negative; hop length must be positive.")
+                options[name] = value
+            if self.calculate_wait.get():
+                try:
+                    bpm = float(self.bpm.get())
+                except ValueError:
+                    raise ValueError("BPM must be a positive finite number.") from None
+                denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
+                options["wait"] = calculated_wait_ms(bpm, denominators)
+        return options
+
     def choose_file(self) -> None:
         try:
-            options = {}
-            if self.advanced_enabled.get():
-                for name, variable in self.advanced_fields.items():
-                    raw = variable.get().strip()
-                    if not raw:
-                        continue
-                    value = float(raw)
-                    if not math.isfinite(value) or value < 0 or (name == "hop_length_ms" and value == 0):
-                        raise ValueError
-                    options[name] = value
-        except ValueError:
+            options = self.get_advanced_options()
+        except ValueError as error:
             messagebox.showerror(
                 "Invalid settings",
-                "Advanced values must be finite and non-negative; hop length must be positive.",
+                str(error),
                 parent=self.root,
             )
             return
