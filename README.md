@@ -15,3 +15,5 @@ Rhythm is a desktop app that detects audio onsets and converts their timing to n
 3. Enter the BPM and offset, choose note denominators, and select an audio file. Use **Update notes** after changing settings and **Copy note values** to copy the results.
 
 WAV, FLAC, OGG, and MP3 are typical inputs. Some other formats may require FFmpeg.
+
+**Advanced options** lets you set the hop length and onset peak-picking parameters before selecting a file. Leave a field blank to use librosa's default. Time values are in milliseconds; delta is unitless. Time windows are rounded down to whole frames, and the post windows include the current frame. Turn the toggle off to use defaults for all advanced options.

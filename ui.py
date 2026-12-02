@@ -54,6 +54,7 @@ class OnsetApp:
         self.copy_button.pack(side="right")
 
         settings = ttk.Frame(content)
+        self.settings = settings
         settings.pack(fill="x", pady=(12, 0))
         ttk.Label(settings, text="BPM").grid(row=0, column=0, sticky="w")
         self.bpm = tk.StringVar(value="120")
@@ -71,11 +72,25 @@ class OnsetApp:
             self.denominators[denominator] = selected
             ttk.Checkbutton(denominator_frame, text=str(denominator), variable=selected).pack(side="left")
 
-        ttk.Label(settings, text="Hop length (ms)").grid(row=2, column=0, sticky="w", pady=(10, 0))
-        self.hop_length_ms = tk.StringVar(value="10")
-        ttk.Entry(settings, textvariable=self.hop_length_ms, width=10).grid(
-            row=2, column=1, padx=(6, 16), pady=(10, 0)
-        )
+        self.advanced_enabled = tk.BooleanVar(value=False)
+        ttk.Checkbutton(settings, text="Advanced options", variable=self.advanced_enabled,
+                        command=self.toggle_advanced).grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
+        self.advanced_frame = ttk.Frame(content)
+        self.advanced_fields = {}
+        fields = (("hop_length_ms", "Hop length (ms)"), ("pre_max", "Pre max (ms)"),
+                  ("post_max", "Post max (ms)"), ("pre_avg", "Pre avg (ms)"),
+                  ("post_avg", "Post avg (ms)"), ("wait", "Wait (ms)"),
+                  ("delta", "Delta"))
+        for index, (name, label) in enumerate(fields):
+            row, column = divmod(index, 3)
+            field = ttk.Frame(self.advanced_frame)
+            field.grid(row=row, column=column, sticky="w", padx=(0, 12), pady=(4, 0))
+            ttk.Label(field, text=label).pack(side="left")
+            variable = tk.StringVar()
+            self.advanced_fields[name] = variable
+            ttk.Entry(field, textvariable=variable, width=7).pack(side="left", padx=(5, 0))
+        ttk.Label(self.advanced_frame, text="Leave blank for librosa defaults.").grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         self.filename = tk.StringVar(value="No file selected")
         filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
@@ -114,15 +129,28 @@ class OnsetApp:
         self.poll_id = root.after(100, self.poll_results)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
+    def toggle_advanced(self) -> None:
+        if self.advanced_enabled.get():
+            self.advanced_frame.pack(fill="x", pady=(6, 0), after=self.settings)
+        else:
+            self.advanced_frame.pack_forget()
+
     def choose_file(self) -> None:
         try:
-            hop_length_ms = float(self.hop_length_ms.get())
-            if not math.isfinite(hop_length_ms) or hop_length_ms <= 0:
-                raise ValueError
+            options = {}
+            if self.advanced_enabled.get():
+                for name, variable in self.advanced_fields.items():
+                    raw = variable.get().strip()
+                    if not raw:
+                        continue
+                    value = float(raw)
+                    if not math.isfinite(value) or value < 0 or (name == "hop_length_ms" and value == 0):
+                        raise ValueError
+                    options[name] = value
         except ValueError:
             messagebox.showerror(
                 "Invalid settings",
-                "Hop length must be a positive finite number of milliseconds.",
+                "Advanced values must be finite and non-negative; hop length must be positive.",
                 parent=self.root,
             )
             return
@@ -146,12 +174,12 @@ class OnsetApp:
         self.copy_button.configure(state="disabled")
         self.status.set("Analyzing audio… The first analysis may take a little longer.")
         self.progress.start(12)
-        threading.Thread(target=self.analyze, args=(path, hop_length_ms), daemon=True).start()
+        threading.Thread(target=self.analyze, args=(path, options), daemon=True).start()
 
-    def analyze(self, path: str, hop_length_ms: float) -> None:
+    def analyze(self, path: str, options: dict[str, float]) -> None:
         # Tk widgets are accessed only on the main thread.
         try:
-            result = self.detector.detect(path, hop_length_ms=hop_length_ms)
+            result = self.detector.detect(path, **options)
         except Exception as error:
             self.results.put(error)
         else:
