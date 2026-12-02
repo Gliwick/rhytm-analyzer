@@ -9,12 +9,22 @@ With uv installed, run this command from the project directory on either Linux o
 uv run main.py
 ```
 
-Select **Select audio file…** and choose a recording. The app analyzes it in the
-background and lists the detected onset times from the beginning of the file.
-Use **Copy timestamps** to copy the full list in milliseconds, one timestamp per
-line. Milliseconds are displayed with three decimal places. The analysis layer
-returns onset timestamps as integer microseconds, rounded to the nearest
-microsecond; audio duration remains in seconds.
+Enter the BPM and an offset in milliseconds, and choose one or more
+**Denominators**. Select **Select audio file…** to analyze a recording. The app
+lists onset timestamps and their nearest note values as fractions of a beat.
+Use **Update notes** after changing settings, or **Copy note values** to copy the
+fractions, one per line.
+
+The offset is an analysis start time measured from the file's beginning; earlier
+onsets are excluded. Since the detector provides onsets but not sound endings,
+each duration runs to the next onset. The final onset has no following onset
+and is excluded from the output. For durations longer than two beats, the remainder after dividing by two beats
+is matched and then added to the complete two-beat portions. Exact multiples
+of two beats remain exact. Fractions are reduced and duplicate values are
+removed. For a tie, the shorter value is selected.
+
+The audio detector lives in `analysis.py`; `note_values.py` independently
+converts onset timestamps in microseconds to note values.
 
 The project requires Python 3.12 or newer with Tkinter support. `uv run` installs
 the project's Python dependencies automatically. On Linux, install your

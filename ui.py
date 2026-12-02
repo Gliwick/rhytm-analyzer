@@ -7,6 +7,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from analysis import Analysis, OnsetDetector
+from note_values import NoteValue, note_values
 
 
 class OnsetApp:
@@ -17,17 +18,19 @@ class OnsetApp:
         self.detector = detector
         self.results: queue.Queue[Analysis | Exception] = queue.Queue()
         self.timestamps: tuple[int, ...] = ()
+        self.analysis: Analysis | None = None
+        self.notes: list[NoteValue] = []
         root.title("Rhythm — onset timestamps")
-        root.geometry("620x560")
+        root.geometry("700x660")
         root.minsize(440, 360)
 
         content = ttk.Frame(root, padding=20)
         content.pack(fill="both", expand=True)
-        ttk.Label(content, text="Onset timestamps", font=("", 20, "bold")).pack(
+        ttk.Label(content, text="Note values", font=("", 20, "bold")).pack(
             anchor="w"
         )
         ttk.Label(
-            content, text="Choose an audio file to detect the start of each sound."
+            content, text="Choose an audio file and set the tempo to estimate note durations."
         ).pack(anchor="w", pady=(6, 16))
 
         controls = ttk.Frame(content)
@@ -37,10 +40,28 @@ class OnsetApp:
         )
         self.choose_button.pack(side="left")
         self.copy_button = ttk.Button(
-            controls, text="Copy timestamps", command=self.copy_timestamps,
+            controls, text="Copy note values", command=self.copy_timestamps,
             state="disabled",
         )
         self.copy_button.pack(side="right")
+
+        settings = ttk.Frame(content)
+        settings.pack(fill="x", pady=(12, 0))
+        ttk.Label(settings, text="BPM").grid(row=0, column=0, sticky="w")
+        self.bpm = tk.StringVar(value="120")
+        ttk.Entry(settings, textvariable=self.bpm, width=10).grid(row=0, column=1, padx=(6, 16))
+        ttk.Label(settings, text="Offset (ms)").grid(row=0, column=2, sticky="w")
+        self.offset = tk.StringVar(value="0")
+        ttk.Entry(settings, textvariable=self.offset, width=10).grid(row=0, column=3, padx=6)
+        ttk.Button(settings, text="Update notes", command=self.update_notes).grid(row=0, column=4, padx=10)
+        ttk.Label(settings, text="Denominators").grid(row=1, column=0, sticky="w", pady=(10, 0))
+        denominator_frame = ttk.Frame(settings)
+        denominator_frame.grid(row=1, column=1, columnspan=4, sticky="w", pady=(10, 0))
+        self.denominators = {}
+        for denominator in (2, 3, 4, 5, 6, 8, 12, 16):
+            selected = tk.BooleanVar(value=True)
+            self.denominators[denominator] = selected
+            ttk.Checkbutton(denominator_frame, text=str(denominator), variable=selected).pack(side="left")
 
         self.filename = tk.StringVar(value="No file selected")
         filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
@@ -52,11 +73,13 @@ class OnsetApp:
         table_frame = ttk.Frame(content)
         table_frame.pack(fill="both", expand=True)
         self.table = ttk.Treeview(
-            table_frame, columns=("number", "milliseconds"), show="headings",
+            table_frame, columns=("number", "milliseconds", "note"), show="headings",
             selectmode="extended",
         )
         self.table.heading("number", text="Onset")
         self.table.heading("milliseconds", text="Timestamp (milliseconds)")
+        self.table.heading("note", text="Note value (beats)")
+        self.table.column("note", width=150, anchor="center")
         self.table.column("number", width=90, stretch=False, anchor="center")
         self.table.column("milliseconds", width=320, anchor="center")
         scrollbar = ttk.Scrollbar(
@@ -91,6 +114,8 @@ class OnsetApp:
 
         self.filename.set(Path(path).name)
         self.timestamps = ()
+        self.analysis = None
+        self.notes = []
         self.table.delete(*self.table.get_children())
         self.choose_button.configure(state="disabled")
         self.copy_button.configure(state="disabled")
@@ -124,27 +149,39 @@ class OnsetApp:
                     parent=self.root,
                 )
             else:
-                self.timestamps = result.timestamps
-                for number, timestamp in enumerate(self.timestamps, start=1):
-                    self.table.insert("", "end", values=(number, f"{timestamp / 1_000:.3f}"))
-                if self.timestamps:
-                    self.copy_button.configure(state="normal")
-                    self.status.set(
-                        f"{len(self.timestamps)} onsets detected · "
-                        f"Audio duration: {result.duration:.2f} seconds"
-                    )
-                else:
-                    self.status.set(
-                        f"No onsets detected · Audio duration: {result.duration:.2f} seconds"
-                    )
+                self.analysis = result
+                self.update_notes()
         self.poll_id = self.root.after(100, self.poll_results)
+
+    def update_notes(self) -> None:
+        if self.analysis is None:
+            return
+        try:
+            bpm = float(self.bpm.get())
+            offset = float(self.offset.get())
+            denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
+            timestamps = tuple(
+                t for t in self.analysis.timestamps
+                if t < round(self.analysis.duration * 1_000_000)
+            )
+            notes = note_values(timestamps, bpm, denominators, offset)
+        except ValueError as error:
+            messagebox.showerror("Invalid settings", str(error), parent=self.root)
+            return
+        self.notes = notes
+        self.timestamps = tuple(t for t in self.analysis.timestamps
+                                if offset * 1_000 <= t < round(self.analysis.duration * 1_000_000))
+        self.table.delete(*self.table.get_children())
+        for number, (timestamp, note) in enumerate(zip(self.timestamps, notes), start=1):
+            self.table.insert("", "end", values=(number, f"{timestamp / 1_000:.3f}",
+                                                 f"{note.numerator}/{note.denominator}"))
+        self.copy_button.configure(state="normal" if notes else "disabled")
+        self.status.set(f"{len(notes)} note values · Audio duration: {self.analysis.duration:.2f} seconds")
 
     def copy_timestamps(self) -> None:
         self.root.clipboard_clear()
-        self.root.clipboard_append(
-            "\n".join(f"{timestamp / 1_000:.3f}" for timestamp in self.timestamps)
-        )
-        self.status.set(f"Copied {len(self.timestamps)} timestamps in milliseconds.")
+        self.root.clipboard_append("\n".join(f"{note.numerator}/{note.denominator}" for note in self.notes))
+        self.status.set(f"Copied {len(self.notes)} note values.")
 
     def close(self) -> None:
         self.root.after_cancel(self.poll_id)

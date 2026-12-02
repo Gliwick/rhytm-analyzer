@@ -1,0 +1,92 @@
+"""Tests for converting onset timestamps to note values."""
+
+import unittest
+
+from note_values import NoteValue, note_values, possible_note_values
+
+
+class PossibleNoteValuesTests(unittest.TestCase):
+    def test_fractions_are_sorted_reduced_and_deduplicated(self):
+        self.assertEqual(
+            possible_note_values(120, (2, 4)),
+            [
+                NoteValue(1, 4, 125_000),
+                NoteValue(1, 2, 250_000),
+                NoteValue(3, 4, 375_000),
+                NoteValue(1, 1, 500_000),
+                NoteValue(5, 4, 625_000),
+                NoteValue(3, 2, 750_000),
+                NoteValue(7, 4, 875_000),
+                NoteValue(2, 1, 1_000_000),
+            ],
+        )
+
+    def test_tempo_changes_durations(self):
+        self.assertEqual(possible_note_values(60, (2,))[0], NoteValue(1, 2, 500_000))
+        self.assertEqual(possible_note_values(120, (2,))[0], NoteValue(1, 2, 250_000))
+
+    def test_durations_are_rounded_to_integer_microseconds(self):
+        values = possible_note_values(137, (2,))
+        self.assertEqual(values[0].microseconds, 218_978)
+        self.assertTrue(all(type(value.microseconds) is int for value in values))
+
+    def test_invalid_bpm(self):
+        for bpm in (0, -1, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(bpm=bpm), self.assertRaises(ValueError):
+                possible_note_values(bpm, (2,))
+
+    def test_invalid_denominators(self):
+        for denominators in ((), (0,), (-2,), (2, 0)):
+            with self.subTest(denominators=denominators), self.assertRaises(ValueError):
+                possible_note_values(120, denominators)
+
+
+class NoteValuesTests(unittest.TestCase):
+    def test_empty_or_single_onset_has_no_duration(self):
+        for timestamps in ([], [100_000]):
+            with self.subTest(timestamps=timestamps):
+                self.assertEqual(note_values(timestamps, 120, (2,)), [])
+
+    def test_matches_consecutive_durations_and_excludes_last_onset(self):
+        self.assertEqual(
+            note_values([0, 250_000, 750_000], 120, (2,)),
+            [NoteValue(1, 2, 250_000), NoteValue(1, 1, 500_000)],
+        )
+
+    def test_chooses_nearest_and_shorter_value_on_tie(self):
+        for duration, expected in (
+            (100_000, NoteValue(1, 2, 250_000)),
+            (300_000, NoteValue(1, 2, 250_000)),
+            (375_000, NoteValue(1, 2, 250_000)),
+            (400_000, NoteValue(1, 1, 500_000)),
+        ):
+            with self.subTest(duration=duration):
+                self.assertEqual(note_values([0, duration], 120, (2,)), [expected])
+
+    def test_two_beats_and_longer_durations(self):
+        for duration, expected in (
+            (1_000_000, NoteValue(2, 1, 1_000_000)),
+            (1_250_000, NoteValue(5, 2, 1_250_000)),
+            (1_900_000, NoteValue(4, 1, 2_000_000)),
+            (2_000_000, NoteValue(4, 1, 2_000_000)),
+            (3_300_000, NoteValue(13, 2, 3_250_000)),
+        ):
+            with self.subTest(duration=duration):
+                self.assertEqual(note_values([0, duration], 120, (2,)), [expected])
+
+    def test_offset_in_milliseconds_filters_earlier_onsets(self):
+        timestamps = [0, 250_000, 750_000, 1_000_000]
+        self.assertEqual(
+            note_values(timestamps, 120, (2,), offset_ms=250),
+            [NoteValue(1, 1, 500_000), NoteValue(1, 2, 250_000)],
+        )
+        self.assertEqual(note_values(timestamps, 120, (2,), offset_ms=1001), [])
+
+    def test_invalid_offset(self):
+        for offset in (-1, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                note_values([0, 250_000], 120, (2,), offset)
+
+
+if __name__ == "__main__":
+    unittest.main()
