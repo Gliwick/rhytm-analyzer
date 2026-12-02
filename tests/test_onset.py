@@ -43,4 +43,16 @@ class OnsetDetectorTests(unittest.TestCase):
     def test_invalid_peak_settings(self):
         for name, value in (("wait", -1), ("delta", float("nan")), ("pre_max", float("inf"))):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                OnsetDetector().detect("audio.wav", **{name: value})
+                OnsetDetector.convert_advanced_options(44_100, 441, {name: value})
+
+    def test_convert_advanced_options(self):
+        convert = OnsetDetector.convert_advanced_options
+        self.assertEqual(convert(44_100, 441, {
+            "pre_max": 29, "post_max": 0, "pre_avg": 20,
+            "post_avg": 20, "wait": 0, "delta": 0.07,
+        }), {"pre_max": 2, "post_max": 1, "pre_avg": 2,
+             "post_avg": 3, "wait": 0, "delta": 0.07})
+        self.assertEqual(convert(48_000, 240, {"wait": 12.5, "delta": None}), {"wait": 2})
+        self.assertEqual(convert(44_100, 512, {"pre_max": None}), {})
+        with self.assertRaises(ValueError):
+            convert(44_100, 441, {"unknown": None})
