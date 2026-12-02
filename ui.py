@@ -12,10 +12,12 @@ from note_values import NoteValue, note_values
 
 
 def format_time(microseconds: int) -> str:
-    """Format a time in microseconds as minutes:seconds.milliseconds."""
+    """Format microseconds as seconds, with minutes when needed."""
     seconds, milliseconds = divmod(round(microseconds / 1_000), 1_000)
     minutes, seconds = divmod(seconds, 60)
-    return f"{minutes}:{seconds:02d}.{milliseconds:03d}"
+    if minutes:
+        return f"{minutes}:{seconds:02d}.{milliseconds:03d}"
+    return f"{seconds}.{milliseconds:03d}"
 
 
 def calculated_wait_ms(bpm: float, denominators: tuple[int, ...]) -> float:
@@ -131,7 +133,7 @@ class OnsetApp:
             selectmode="extended",
         )
         self.table.heading("number", text="Onset")
-        self.table.heading("milliseconds", text="Timestamp (m:ss.mmm)")
+        self.table.heading("milliseconds", text="Timestamp ([m:]ss.mmm)")
         self.table.heading("note", text="Note value (beats)")
         self.table.column("note", width=150, anchor="center")
         self.table.column("number", width=90, stretch=False, anchor="center")
