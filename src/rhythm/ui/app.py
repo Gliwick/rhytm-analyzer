@@ -1,0 +1,222 @@
+"""Tkinter interface for selecting audio and presenting onset timestamps."""
+
+import queue
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from rhythm.onset import Analysis, OnsetDetector
+from rhythm.note_values import NoteValue, note_values
+from rhythm.csv_export import export_notes_csv, format_time
+from rhythm.settings import AnalysisSettings
+from rhythm.ui.settings_panel import SettingsPanel
+from rhythm.ui.results_table import ResultsTable
+
+
+class OnsetApp:
+    """Display results and run the supplied detector in a background thread."""
+
+    def __init__(self, root: tk.Tk, detector: OnsetDetector) -> None:
+        self.root = root
+        self.detector = detector
+        self.results: queue.Queue[Analysis | Exception] = queue.Queue()
+        self.timestamps: tuple[int, ...] = ()
+        self.analysis: Analysis | None = None
+        self.path: str | None = None
+        self.notes: list[NoteValue] = []
+        root.title("Rhythm — onset timestamps")
+        root.geometry("700x660")
+        root.minsize(440, 360)
+
+        content = ttk.Frame(root, padding=20)
+        content.pack(fill="both", expand=True)
+        ttk.Label(content, text="Note values", font=("", 20, "bold")).pack(
+            anchor="w"
+        )
+        ttk.Label(
+            content, text="Choose an audio file and set the tempo to estimate note durations."
+        ).pack(anchor="w", pady=(6, 16))
+
+        controls = ttk.Frame(content)
+        controls.pack(fill="x")
+        self.choose_button = ttk.Button(
+            controls, text="Select audio file…", command=self.choose_file
+        )
+        self.choose_button.pack(side="left")
+        self.copy_button = ttk.Button(
+            controls, text="Copy note values", command=self.copy_timestamps,
+            state="disabled",
+        )
+        self.copy_button.pack(side="right")
+        self.export_button = ttk.Button(
+            controls, text="Export CSV…", command=self.export_csv,
+            state="disabled",
+        )
+        self.export_button.pack(side="right", padx=(0, 8))
+
+        self.excel_compatible = tk.BooleanVar(root, value=True)
+        ttk.Checkbutton(content, text="Excel-compatible CSV", variable=self.excel_compatible).pack(
+            anchor="e", pady=(6, 0)
+        )
+
+        self.settings_panel = SettingsPanel(content, on_update=self.update_notes)
+        self.settings_panel.pack(fill="x", pady=(12, 0))
+
+        self.filename = tk.StringVar(root, value="No file selected")
+        filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
+        filename_label.pack(fill="x", pady=(12, 8))
+        filename_label.bind(
+            "<Configure>", lambda event: filename_label.configure(wraplength=event.width)
+        )
+
+        self.table = ResultsTable(content)
+        self.table.pack(fill="both", expand=True)
+
+        self.progress = ttk.Progressbar(content, mode="indeterminate")
+        self.progress.pack(fill="x", pady=(12, 8))
+        self.status = tk.StringVar(root, value="Ready. Timestamps are measured from the file's start.")
+        status_label = ttk.Label(content, textvariable=self.status, wraplength=570)
+        status_label.pack(fill="x")
+        status_label.bind(
+            "<Configure>", lambda event: status_label.configure(wraplength=event.width)
+        )
+        self.poll_id = root.after(100, self.poll_results)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def choose_file(self) -> None:
+        try:
+            settings = self.settings_panel.read_settings()
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid settings",
+                str(error),
+                parent=self.root,
+            )
+            return
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="Select an audio file",
+            filetypes=[
+                ("Audio files", "*.wav *.flac *.ogg *.mp3 *.aiff *.aif *.m4a"),
+                ("All files", "*"),
+            ],
+        )
+        if not path:
+            return
+
+        self.path = path
+        self.start_analysis(path, settings)
+
+    def clear_results(self) -> None:
+        self.timestamps = ()
+        self.notes = []
+        self.table.clear()
+        self.copy_button.configure(state="disabled")
+        self.export_button.configure(state="disabled")
+
+    def start_analysis(self, path: str, settings: AnalysisSettings) -> None:
+        self.analysis_settings = settings
+        self.filename.set(Path(path).name)
+        self.clear_results()
+        self.analysis = None
+        self.choose_button.configure(state="disabled")
+        self.settings_panel.set_busy(True)
+        self.status.set("Analyzing audio… The first analysis may take a little longer.")
+        self.progress.start(12)
+        threading.Thread(target=self.analyze, args=(path, settings), daemon=True).start()
+
+    def analyze(self, path: str, settings: AnalysisSettings) -> None:
+        # Tk widgets are accessed only on the main thread.
+        try:
+            result = self.detector.detect(path, **settings.detector_kwargs())
+        except Exception as error:
+            self.results.put(error)
+        else:
+            self.results.put(result)
+
+    def poll_results(self) -> None:
+        try:
+            result = self.results.get_nowait()
+        except queue.Empty:
+            pass
+        else:
+            self.progress.stop()
+            self.choose_button.configure(state="normal")
+            self.settings_panel.set_busy(False)
+            if isinstance(result, Exception):
+                self.status.set("Could not analyze this file. Choose another audio file.")
+                messagebox.showerror(
+                    "Audio analysis failed",
+                    f"Could not read or analyze the selected audio.\n\n"
+                    f"{type(result).__name__}: {result}",
+                    parent=self.root,
+                )
+            else:
+                self.analysis = result
+                self.display_notes()
+        self.poll_id = self.root.after(100, self.poll_results)
+
+    def update_notes(self) -> None:
+        if self.path is None:
+            return
+        try:
+            settings = self.settings_panel.read_settings()
+        except ValueError as error:
+            messagebox.showerror("Invalid settings", str(error), parent=self.root)
+            return
+        self.start_analysis(self.path, settings)
+
+    def display_notes(self) -> None:
+        if self.analysis is None:
+            return
+        try:
+            settings = self.analysis_settings
+            timestamps = tuple(
+                t for t in self.analysis.timestamps
+                if t < round(self.analysis.duration * 1_000_000)
+            )
+            notes = note_values(timestamps, settings.bpm, settings.denominators, settings.offset_ms)
+        except ValueError as error:
+            self.clear_results()
+            self.status.set("Could not calculate note values.")
+            messagebox.showerror("Invalid settings", str(error), parent=self.root)
+            return
+        self.notes = notes
+        self.timestamps = tuple(t for t in self.analysis.timestamps
+                                if settings.offset_ms * 1_000 <= t < round(self.analysis.duration * 1_000_000))
+        self.table.show_notes(self.timestamps, notes)
+        self.copy_button.configure(state="normal" if notes else "disabled")
+        self.export_button.configure(state="normal" if notes else "disabled")
+        self.status.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
+
+    def copy_timestamps(self) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append("\n".join(f"{note.numerator}/{note.denominator}" for note in self.notes))
+        self.status.set(f"Copied {len(self.notes)} note values.")
+
+    def export_csv(self) -> None:
+        if self.path is None or not self.notes:
+            return
+        audio_path = Path(self.path)
+        path = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Export note values",
+            initialdir=str(audio_path.parent),
+            initialfile=f"{audio_path.stem}_notes.csv",
+            defaultextension=".csv",
+            filetypes=[("CSV files", "*.csv"), ("All files", "*")],
+        )
+        if not path:
+            return
+        try:
+            export_notes_csv(path, self.timestamps, self.notes,
+                             excel_compatible=self.excel_compatible.get())
+        except OSError as error:
+            messagebox.showerror("Export failed", str(error), parent=self.root)
+            return
+        self.status.set(f"Exported {len(self.notes)} note values to {Path(path).name}.")
+
+    def close(self) -> None:
+        self.root.after_cancel(self.poll_id)
+        self.root.destroy()

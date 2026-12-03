@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from onset import OnsetDetector
+from rhythm.onset import OnsetDetector
 
 
 class OnsetDetectorTests(unittest.TestCase):

@@ -2,7 +2,7 @@
 
 import unittest
 
-from note_values import NoteValue, note_values, possible_note_values
+from rhythm.note_values import NoteValue, note_values, possible_note_values
 
 
 class PossibleNoteValuesTests(unittest.TestCase):

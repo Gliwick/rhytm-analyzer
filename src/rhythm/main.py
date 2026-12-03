@@ -2,8 +2,8 @@
 
 import tkinter as tk
 
-from onset import OnsetDetector
-from ui import OnsetApp
+from rhythm.onset import OnsetDetector
+from rhythm.ui.app import OnsetApp
 
 
 def main() -> None:

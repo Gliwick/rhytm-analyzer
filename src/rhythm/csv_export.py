@@ -4,7 +4,7 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from note_values import NoteValue
+from rhythm.note_values import NoteValue
 
 
 def format_time(microseconds: int) -> str:

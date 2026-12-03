@@ -8,10 +8,10 @@ Rhythm is a desktop app that detects audio onsets and converts their timing to n
 2. Open a terminal in the cloned project folder and run:
 
    ```bash
-   uv run main.py
+   uv run rhythm
    ```
 
-   uv installs the project dependencies automatically.
+   uv installs the project and its dependencies automatically. You can also launch it with `uv run python -m rhythm`.
 3. Enter the BPM and offset, choose note denominators, and select an audio file. Use **Update notes** after changing settings and **Copy note values** to copy the results.
 
 WAV, FLAC, OGG, and MP3 are typical inputs. Some other formats may require FFmpeg.
@@ -23,3 +23,13 @@ Hop length is entered as a fraction of a beat, with its duration shown in millis
 Blank pre max and wait default to `min(round(30 / hop_ms), minimum_note_frames - 1)`. Blank post max, pre avg, post avg, and delta use librosa defaults. Turning advanced options off uses these same defaults.
 
 Use **Update notes** to analyze again after changing settings.
+
+## Development
+
+Production code lives in `src/rhythm`. The `ui` package contains the app coordinator, settings panels, and results table. Settings parsing and timing calculations live in `settings.py`, independently of Tkinter.
+
+Run the headless test suite from the project folder:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```

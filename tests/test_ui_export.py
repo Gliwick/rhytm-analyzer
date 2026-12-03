@@ -7,12 +7,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from ui import OnsetApp
+from tests.ui_helpers import make_app
 
 
 class ExportTests(unittest.TestCase):
     def setUp(self):
-        self.app = OnsetApp.__new__(OnsetApp)
+        self.app = make_app()
         self.app.path = "/audio/example.track.wav"
         self.app.root = Mock()
         self.app.status = Mock()
@@ -21,7 +21,7 @@ class ExportTests(unittest.TestCase):
         self.app.excel_compatible = Mock()
         self.app.excel_compatible.get.return_value = True
 
-    @patch("ui.filedialog.asksaveasfilename")
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename")
     def test_exports_displayed_values_and_defaults(self, save_dialog):
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "result.csv"
@@ -37,7 +37,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(save_dialog.call_args.kwargs["initialdir"], "/audio")
         self.assertEqual(save_dialog.call_args.kwargs["initialfile"], "example.track_notes.csv")
 
-    @patch("ui.filedialog.asksaveasfilename")
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename")
     def test_exports_plain_csv_when_excel_compatibility_is_disabled(self, save_dialog):
         self.app.excel_compatible.get.return_value = False
         with TemporaryDirectory() as directory:
@@ -51,13 +51,13 @@ class ExportTests(unittest.TestCase):
                     ["2", "1:02.500", "1/4"],
                 ])
 
-    @patch("ui.filedialog.asksaveasfilename", return_value="")
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename", return_value="")
     def test_cancel_does_not_update_status(self, _save_dialog):
         self.app.export_csv()
         self.app.status.set.assert_not_called()
 
-    @patch("ui.messagebox.showerror")
-    @patch("ui.filedialog.asksaveasfilename", return_value="/missing/directory/out.csv")
+    @patch("rhythm.ui.app.messagebox.showerror")
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename", return_value="/missing/directory/out.csv")
     def test_write_error_is_reported(self, _save_dialog, show_error):
         self.app.export_csv()
         show_error.assert_called_once()
