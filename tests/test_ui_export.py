@@ -16,10 +16,11 @@ class ExportTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "result.csv"
             export_notes_csv(destination, [0, 100, 200],
-                             [Fraction(1, 3), Fraction(1, 2), Fraction(2)])
+                             [Fraction(7, 3), Fraction(1, 2), Fraction(2)])
             with destination.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.reader(file))
-            self.assertEqual([row[2] for row in rows[1:]], ["0", "1/3", "5/6"])
+            self.assertEqual([row[1] for row in rows[1:]], ["2 1/3", "1/2", "2"])
+            self.assertEqual([row[2] for row in rows[1:]], ["0", "2 1/3", "2 5/6"])
 
     def setUp(self):
         self.app = make_app()

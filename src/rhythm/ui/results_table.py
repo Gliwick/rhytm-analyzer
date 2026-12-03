@@ -5,7 +5,7 @@ from fractions import Fraction
 import tkinter as tk
 from tkinter import ttk
 
-from rhythm.csv_export import format_time
+from rhythm.csv_export import format_beats, format_time
 from rhythm.note_values import beat_positions
 
 
@@ -39,5 +39,5 @@ class ResultsTable(ttk.Frame):
         self.clear()
         for timestamp, note, position in zip(timestamps, notes, beat_positions(notes)):
             self.tree.insert("", "end", values=(format_time(timestamp),
-                                                str(note),
-                                                str(position)))
+                                                format_beats(note),
+                                                format_beats(position)))

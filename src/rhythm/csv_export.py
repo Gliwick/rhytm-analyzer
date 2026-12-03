@@ -8,6 +8,15 @@ from pathlib import Path
 from rhythm.note_values import beat_positions
 
 
+def format_beats(value: Fraction) -> str:
+    """Format beats as an integer, proper fraction, or mixed fraction."""
+    whole, remainder = divmod(abs(value.numerator), value.denominator)
+    if not whole or not remainder:
+        return str(value)
+    sign = "-" if value < 0 else ""
+    return f"{sign}{whole} {remainder}/{value.denominator}"
+
+
 def format_time(microseconds: int) -> str:
     """Format microseconds as seconds, with minutes when needed."""
     seconds, milliseconds = divmod(round(microseconds / 1_000), 1_000)
@@ -33,8 +42,8 @@ def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequenc
         if positions is None:
             positions = beat_positions(notes)
         for timestamp, note, position in zip(timestamps, notes, positions):
-            value = str(note)
-            position_value = str(position)
+            value = format_beats(note)
+            position_value = format_beats(position)
             if excel_compatible:
                 # A text formula prevents Excel from interpreting fractions as dates.
                 value = f'="{value}"'

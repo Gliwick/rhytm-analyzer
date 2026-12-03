@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from rhythm.onset import Analysis, OnsetDetector
 from rhythm.note_values import beat_positions, note_values
-from rhythm.csv_export import export_notes_csv, format_time
+from rhythm.csv_export import export_notes_csv, format_beats, format_time
 from rhythm.ui.settings import AnalysisSettings
 from rhythm.ui.settings_panel import SettingsPanel
 from rhythm.ui.results_table import ResultsTable
@@ -267,7 +267,7 @@ class OnsetApp:
             return
         self.root.clipboard_clear()
         self.root.clipboard_append("\n".join(
-            str(self.notes[i]) for i in indices
+            format_beats(self.notes[i]) for i in indices
         ))
         self.status.set(f"Copied {len(indices)} note values.")
 
