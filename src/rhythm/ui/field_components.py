@@ -11,15 +11,20 @@ class FieldComponent(ttk.Frame):
     """Share labeling, edit notifications, previews, and wrapped inline errors."""
 
     def __init__(self, parent: tk.Misc, label: str, *, has_preview: bool = False,
+                 inline_label: bool = False,
                  on_change: Callable[[], None] | None = None) -> None:
         super().__init__(parent)
         self.on_change = on_change
         self.feedback_enabled = True
         self._setting_raw = False
-        self.columnconfigure(0, weight=1)
+        self._label_columns = 2 if inline_label else 1
+        self.columnconfigure(self._label_columns - 1, weight=1)
         ttk.Label(self, text=label).grid(row=0, column=0, sticky="w")
         self.controls = ttk.Frame(self)
-        self.controls.grid(row=1, column=0, sticky="ew", pady=(3, 0))
+        if inline_label:
+            self.controls.grid(row=0, column=1, sticky="w")
+        else:
+            self.controls.grid(row=1, column=0, sticky="ew", pady=(3, 0))
         self.preview = tk.StringVar(self)
         self.error = tk.StringVar(self)
         self.has_preview = has_preview
@@ -48,7 +53,8 @@ class FieldComponent(ttk.Frame):
         self.preview.set(preview)
         self.error.set(error)
         if error:
-            self.error_label.grid(row=2, column=0, sticky="ew", pady=(3, 0))
+            self.error_label.grid(row=2, column=0, columnspan=self._label_columns,
+                                  sticky="ew", pady=(3, 0))
         else:
             self.error_label.grid_remove()
 
@@ -68,9 +74,11 @@ class EntryField(FieldComponent):
     """A numeric or frame entry with definition-driven feedback."""
 
     def __init__(self, parent: tk.Misc, definition: NumericField, *, initial: str | None = None,
-                 width: int = 7, on_change: Callable[[], None] | None = None) -> None:
+                 width: int = 7, inline_label: bool = False,
+                 on_change: Callable[[], None] | None = None) -> None:
         super().__init__(parent, definition.display_label,
-                         has_preview=definition.has_preview, on_change=on_change)
+                         has_preview=definition.has_preview, inline_label=inline_label,
+                         on_change=on_change)
         self.definition = definition
         self.timing: FrameTiming | None = None
         self.variable = tk.StringVar(self, value=definition.initial if initial is None else initial)

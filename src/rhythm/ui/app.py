@@ -44,23 +44,12 @@ class OnsetApp:
             controls, text="Select audio file…", command=self.choose_file
         )
         self.choose_button.pack(side="left")
-        self.copy_button = ttk.Button(
-            controls, text="Copy note values", command=self.copy_timestamps,
-            state="disabled",
+        self.update_button = ttk.Button(
+            controls, text="Update notes", command=self.update_notes
         )
-        self.copy_button.pack(side="right")
-        self.export_button = ttk.Button(
-            controls, text="Export CSV…", command=self.export_csv,
-            state="disabled",
-        )
-        self.export_button.pack(side="right", padx=(0, 8))
+        self.update_button.pack(side="left", padx=(8, 0))
 
-        self.excel_compatible = tk.BooleanVar(root, value=True)
-        ttk.Checkbutton(content, text="Excel-compatible CSV", variable=self.excel_compatible).pack(
-            anchor="e", pady=(6, 0)
-        )
-
-        self.settings_panel = SettingsPanel(content, on_update=self.update_notes)
+        self.settings_panel = SettingsPanel(content)
         self.settings_panel.pack(fill="x", pady=(12, 0))
 
         self.filename = tk.StringVar(root, value="No file selected")
@@ -72,6 +61,24 @@ class OnsetApp:
 
         self.table = ResultsTable(content)
         self.table.pack(fill="both", expand=True)
+
+        result_controls = ttk.Frame(content)
+        result_controls.pack(fill="x", pady=(8, 0))
+        self.copy_button = ttk.Button(
+            result_controls, text="Copy note values", command=self.copy_timestamps,
+            state="disabled",
+        )
+        self.copy_button.pack(side="right")
+        self.export_button = ttk.Button(
+            result_controls, text="Export CSV…", command=self.export_csv,
+            state="disabled",
+        )
+        self.export_button.pack(side="right", padx=(0, 8))
+
+        self.excel_compatible = tk.BooleanVar(root, value=True)
+        ttk.Checkbutton(content, text="Excel-compatible CSV", variable=self.excel_compatible).pack(
+            anchor="e", pady=(6, 0)
+        )
 
         self.progress = ttk.Progressbar(content, mode="indeterminate")
         self.progress.pack(fill="x", pady=(12, 8))
@@ -121,7 +128,7 @@ class OnsetApp:
         self.clear_results()
         self.analysis = None
         self.choose_button.configure(state="disabled")
-        self.settings_panel.set_busy(True)
+        self.update_button.configure(state="disabled")
         self.status.set("Analyzing audio… The first analysis may take a little longer.")
         self.progress.start(12)
         threading.Thread(target=self.analyze, args=(path, settings), daemon=True).start()
@@ -143,7 +150,7 @@ class OnsetApp:
         else:
             self.progress.stop()
             self.choose_button.configure(state="normal")
-            self.settings_panel.set_busy(False)
+            self.update_button.configure(state="normal")
             if isinstance(result, Exception):
                 self.status.set("Analysis failed. Adjust the settings or choose another file.")
                 messagebox.showerror(

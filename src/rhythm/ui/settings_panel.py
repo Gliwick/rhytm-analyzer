@@ -1,6 +1,5 @@
 """Tempo, offset, note subdivisions, and hop settings."""
 
-from collections.abc import Callable
 import tkinter as tk
 from tkinter import ttk
 
@@ -15,22 +14,22 @@ from rhythm.ui.field_components import EntryField, FractionField
 class SettingsPanel(ttk.Frame):
     """Arrange setting components and coordinate their timing dependencies."""
 
-    def __init__(self, parent: tk.Misc, *, on_update: Callable[[], None]) -> None:
+    def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent)
         basic = ttk.Frame(self)
         basic.pack(fill="x")
         basic.columnconfigure((0, 1), weight=1, uniform="basic")
-        self.bpm = EntryField(basic, BPM, width=10)
-        self.bpm.grid(row=0, column=0, sticky="new", padx=(0, 12))
-        self.offset = EntryField(basic, OFFSET, width=10)
-        self.offset.grid(row=0, column=1, sticky="new")
-        self.update_button = ttk.Button(basic, text="Update notes", command=on_update)
-        self.update_button.grid(row=1, column=1, sticky="e", pady=(6, 0))
+        tempo = ttk.Frame(basic)
+        tempo.grid(row=0, column=0, columnspan=2, sticky="w")
+        self.bpm = EntryField(tempo, BPM, width=10, inline_label=True)
+        self.bpm.pack(side="left", anchor="n")
+        self.offset = EntryField(tempo, OFFSET, width=10, inline_label=True)
+        self.offset.pack(side="left", anchor="n")
         self.denominators = DenominatorSelection(basic, DENOMINATORS)
-        self.denominators.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.denominators.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self._default_hop = HOP.default(self.denominators.read())
         self.hop = FractionField(basic, HOP, initial=self._default_hop)
-        self.hop.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.hop.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self.advanced = AdvancedPanel(self)
         self.advanced.pack(fill="x", pady=(10, 0))
         self._updating_default = False
@@ -80,6 +79,3 @@ class SettingsPanel(ttk.Frame):
         return parse_settings(
             self.bpm.raw_value(), self.offset.raw_value(), self.selected_denominators(),
             numerator, denominator, self.advanced.enabled.get(), self.advanced.raw_values())
-
-    def set_busy(self, busy: bool) -> None:
-        self.update_button.configure(state="disabled" if busy else "normal")

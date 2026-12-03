@@ -94,7 +94,7 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.poll_results()
         self.app.progress.stop.assert_called_once()
         self.app.choose_button.configure.assert_called_with(state="normal")
-        self.app.settings_panel.set_busy.assert_called_once_with(False)
+        self.app.update_button.configure.assert_called_with(state="normal")
         show_error.assert_called_once()
         self.app.table.show_notes.assert_not_called()
 
@@ -122,7 +122,7 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.poll_results()
         self.assertIn("ValueError: Offset is beyond the available onset frames.",
                       show_error.call_args.args[1])
-        self.app.settings_panel.set_busy.assert_called_once_with(False)
+        self.app.update_button.configure.assert_called_with(state="normal")
         self.app.table.show_notes.assert_not_called()
 
     @patch("rhythm.ui.app.threading.Thread")
@@ -131,7 +131,7 @@ class UpdateNotesTests(unittest.TestCase):
         OnsetApp.start_analysis(self.app, "audio.wav", self.settings)
         thread.assert_called_once_with(target=self.app.analyze,
                                        args=("audio.wav", self.settings), daemon=True)
-        self.app.settings_panel.set_busy.assert_called_once_with(True)
+        self.app.update_button.configure.assert_called_with(state="disabled")
         self.app.settings_panel.read_settings.return_value = parse_settings(
             "60", "0", (4,), "1", "20", False, {})
         self.app.analysis = Analysis((0, 100_000, 600_000, 1_100_000), 1.1)

@@ -8,7 +8,7 @@ from rhythm.ui.field_components import EntryField
 
 
 # Placement belongs to the panel; field behavior and labels belong to definitions.
-FIELD_LAYOUT = ((0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (2, 0, 1), (3, 0, 2))
+FIELD_LAYOUT = ((0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (2, 0, 1), (2, 1, 1))
 
 
 class AdvancedPanel(ttk.Frame):
@@ -19,24 +19,16 @@ class AdvancedPanel(ttk.Frame):
         self.enabled = tk.BooleanVar(self, value=False)
         ttk.Checkbutton(self, text="Advanced options", variable=self.enabled).pack(anchor="w")
         self.body = ttk.Frame(self)
-        self.body.columnconfigure((0, 1), weight=1, uniform="advanced")
+        # Keep columns at their requested widths, including timing hints.
+        self.body.columnconfigure((0, 1), weight=0)
         self.fields: dict[str, EntryField] = {}
         for definition, (row, column, span) in zip(ADVANCED_FIELDS.values(), FIELD_LAYOUT, strict=True):
             field = EntryField(self.body, definition)
             field.grid(row=row, column=column, columnspan=span,
                        sticky="new", padx=(0, 12), pady=(6, 0))
             self.fields[definition.name] = field
-        self.help_label = ttk.Label(
-            self.body, wraplength=620, justify="left",
-            text="Blank pre max and wait use frames nearest 30 ms, capped at minimum note frames minus one. Other blanks use librosa defaults.",
-        )
-        self.help_label.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-        self.body.bind("<Configure>", self._resize_help)
         self.enabled.trace_add("write", self.toggle)
         self.toggle()
-
-    def _resize_help(self, event: tk.Event) -> None:
-        self.help_label.configure(wraplength=max(80, event.width))
 
     def toggle(self, *_args: object) -> None:
         enabled = self.enabled.get()

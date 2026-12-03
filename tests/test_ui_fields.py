@@ -29,7 +29,7 @@ class FieldComponentTests(unittest.TestCase):
             self.patches.enter_context(patch.object(ttk, widget))
 
     def panel(self):
-        return SettingsPanel(self.root, on_update=Mock())
+        return SettingsPanel(self.root)
 
     def test_entry_errors_appear_and_clear_on_edits(self):
         changed = Mock()
