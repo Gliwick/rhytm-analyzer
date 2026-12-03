@@ -55,7 +55,7 @@ class NoteValuesTests(unittest.TestCase):
 
     def test_chooses_nearest_and_shorter_value_on_tie(self):
         for duration, expected in (
-            (125_000, NoteValue(1, 2, 250_000)),
+            (125_001, NoteValue(1, 2, 250_000)),
             (300_000, NoteValue(1, 2, 250_000)),
             (375_000, NoteValue(1, 2, 250_000)),
             (400_000, NoteValue(1, 1, 500_000)),
@@ -63,13 +63,14 @@ class NoteValuesTests(unittest.TestCase):
             with self.subTest(duration=duration):
                 self.assertEqual(note_values([0, duration], 120, (2,)), [expected])
 
-    def test_rejects_duration_below_half_the_minimum(self):
-        with self.assertRaisesRegex(ValueError, "half the minimum"):
-            note_values([0, 124_999], 120, (2,))
+    def test_rejects_duration_that_rounds_to_zero(self):
+        for duration in (0, 124_999, 125_000):
+            with self.subTest(duration=duration), self.assertRaisesRegex(ValueError, "rounds to zero"):
+                note_values([0, duration], 120, (2,))
 
     def test_checks_duration_after_accumulated_error_correction(self):
-        with self.assertRaisesRegex(ValueError, "half the minimum"):
-            note_values([0, 125_000, 374_999], 120, (2,))
+        with self.assertRaisesRegex(ValueError, "rounds to zero"):
+            note_values([0, 125_001, 374_999], 120, (2,))
 
     def test_two_beats_and_longer_durations(self):
         for duration, expected in (
