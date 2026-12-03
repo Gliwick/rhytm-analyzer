@@ -9,8 +9,8 @@ class DenominatorField:
     """Combine selected presets with optional comma-separated positive integers."""
 
     label: str = "Denominators"
-    choices: tuple[int, ...] = (2, 3, 4, 6, 8, 12, 16)
-    initial: tuple[int, ...] = (12,)
+    choices: tuple[int, ...] = (2, 3, 4, 6)
+    initial: tuple[int, ...] = (6,)
 
     def validate(self, values: tuple[int, ...]) -> tuple[int, ...]:
         if not values or any(not isinstance(d, int) or isinstance(d, bool) or d <= 0 for d in values):

@@ -7,11 +7,11 @@ from rhythm.ui.denominator_field import DENOMINATORS
 
 class DenominatorFieldTests(unittest.TestCase):
     def test_presets_and_initial_selection(self):
-        self.assertEqual(DENOMINATORS.choices, (2, 3, 4, 6, 8, 12, 16))
-        self.assertEqual(DENOMINATORS.initial, (12,))
+        self.assertEqual(DENOMINATORS.choices, (2, 3, 4, 6))
+        self.assertEqual(DENOMINATORS.initial, (6,))
 
     def test_custom_values_supplement_presets_and_deduplicate_in_order(self):
-        self.assertEqual(DENOMINATORS.parse((3, 12), "5, 12, 7, 5", True), (3, 12, 5, 7))
+        self.assertEqual(DENOMINATORS.parse((3, 6), "5, 8, 12, 16, 6, 5", True), (3, 6, 5, 8, 12, 16))
 
     def test_custom_only_values_allow_whitespace_around_commas(self):
         self.assertEqual(DENOMINATORS.parse((), " \t5 \t,\n 7 , 0011 \r", True), (5, 7, 11))
