@@ -4,6 +4,16 @@ from collections.abc import Callable, Sequence
 from fractions import Fraction
 
 
+def beat_positions(intervals: Sequence[Fraction]) -> list[Fraction]:
+    """Return each interval's start position in beats, accumulated from zero."""
+    positions = []
+    position = Fraction(0)
+    for interval in intervals:
+        positions.append(position)
+        position += interval
+    return positions
+
+
 def _nearest_fraction(candidates: Sequence[Fraction], duration_beats: float) -> Fraction:
     """Pick the nearest fraction, preferring the shorter value on a tie."""
     return min(candidates, key=lambda f: (abs(float(f) - duration_beats), f))

@@ -4,7 +4,18 @@ import unittest
 
 from fractions import Fraction
 
-from rhythm.note_values import note_values, possible_note_values
+from rhythm.note_values import beat_positions, note_values, possible_note_values
+
+
+class BeatPositionsTests(unittest.TestCase):
+    def test_accumulates_exact_intervals_from_zero(self):
+        self.assertEqual(
+            beat_positions([Fraction(1, 3), Fraction(0), Fraction(1, 2), Fraction(2)]),
+            [Fraction(0), Fraction(1, 3), Fraction(1, 3), Fraction(5, 6)],
+        )
+
+    def test_empty_intervals_have_no_positions(self):
+        self.assertEqual(beat_positions([]), [])
 
 
 class PossibleNoteValuesTests(unittest.TestCase):

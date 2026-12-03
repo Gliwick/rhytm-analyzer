@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
+from rhythm.note_values import beat_positions
+
 
 def format_time(microseconds: int) -> str:
     """Format microseconds as seconds, with minutes when needed."""
@@ -17,18 +19,24 @@ def format_time(microseconds: int) -> str:
 
 def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequence[Fraction],
                      *, excel_compatible: bool = False,
-                     onset_numbers: Sequence[int] | None = None) -> None:
-    """Write the displayed onset and note values to a CSV file."""
+                     positions: Sequence[Fraction] | None = None) -> None:
+    """Write timestamps, beat intervals, and cumulative beat positions to CSV.
+
+    Supply original positions when exporting a subset of the intervals.
+    """
     with open(path, "w", newline="", encoding="utf-8") as file:
         if excel_compatible:
             # Excel otherwise chooses the separator from the system's regional settings.
             file.write("sep=,\r\n")
         writer = csv.writer(file)
-        writer.writerow(("Onset", "Timestamp ([m:]ss.mmm)", "Note value (beats)"))
-        numbers = onset_numbers if onset_numbers is not None else range(1, len(notes) + 1)
-        for number, timestamp, note in zip(numbers, timestamps, notes):
+        writer.writerow(("Onset timestamp ([m:]ss.mmm)", "Interval (beats)", "Position (beats)"))
+        if positions is None:
+            positions = beat_positions(notes)
+        for timestamp, note, position in zip(timestamps, notes, positions):
             value = f"{note.numerator}/{note.denominator}"
+            position_value = f"{position.numerator}/{position.denominator}"
             if excel_compatible:
                 # A text formula prevents Excel from interpreting fractions as dates.
                 value = f'="{value}"'
-            writer.writerow((number, format_time(timestamp), value))
+                position_value = f'="{position_value}"'
+            writer.writerow((format_time(timestamp), value, position_value))
