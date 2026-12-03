@@ -45,6 +45,28 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.display_notes.assert_called_once()
         self.app.start_analysis.assert_not_called()
 
+    @patch("ui.messagebox.showerror")
+    def test_note_conversion_error_clears_previous_results(self, show_error):
+        self.app.analysis = Mock(timestamps=(0, 100_000), duration=1.0)
+        self.app.analysis_settings = (120, (2,), 0)
+        self.app.notes = [Mock()]
+        self.app.timestamps = (0,)
+        self.app.table = Mock()
+        self.app.table.get_children.return_value = ("old-row",)
+        self.app.copy_button = Mock()
+        self.app.export_button = Mock()
+        self.app.status = Mock()
+
+        self.app.display_notes()
+
+        self.assertEqual(self.app.notes, [])
+        self.assertEqual(self.app.timestamps, ())
+        self.app.table.delete.assert_called_once_with("old-row")
+        self.app.copy_button.configure.assert_called_once_with(state="disabled")
+        self.app.export_button.configure.assert_called_once_with(state="disabled")
+        self.app.status.set.assert_called_once_with("Could not calculate note values.")
+        show_error.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

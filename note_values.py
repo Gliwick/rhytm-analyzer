@@ -36,7 +36,8 @@ def note_values(
     before it are ignored. The first retained onset anchors the accumulated
     note duration; each subsequent onset is matched relative to that running
     total. A note crossing a beat is composed of the fraction up to that
-    beat, whole beats, and an allowed fraction after the last beat.
+    beat, whole beats, and an allowed fraction after the last beat. A
+    corrected duration shorter than half the minimum allowed value is invalid.
     """
     from fractions import Fraction
     import math
@@ -53,6 +54,8 @@ def note_values(
     result = []
     for onset in onsets[1:]:
         duration = onset - anchor - float(accumulated) * beat_us
+        if duration < values[0].microseconds / 2:
+            raise ValueError("Duration is less than half the minimum allowed note value.")
         until_beat = (-accumulated) % 1
         # Before the next beat, retain the ordinary allowed note values.
         candidates = {f for f in fractions if f < until_beat}

@@ -285,19 +285,22 @@ class OnsetApp:
             raise ValueError("Offset must be a non-negative finite number of milliseconds.")
         return offset
 
+    def clear_results(self) -> None:
+        self.timestamps = ()
+        self.notes = []
+        self.table.delete(*self.table.get_children())
+        self.copy_button.configure(state="disabled")
+        self.export_button.configure(state="disabled")
+
     def start_analysis(self, path: str, options: dict[str, float]) -> None:
         self.analysis_settings = (float(self.bpm.get()),
                                   tuple(d for d, selected in self.denominators.items() if selected.get()),
                                   options["offset_ms"])
         self.filename.set(Path(path).name)
-        self.timestamps = ()
+        self.clear_results()
         self.analysis = None
-        self.notes = []
-        self.table.delete(*self.table.get_children())
         self.choose_button.configure(state="disabled")
         self.update_button.configure(state="disabled")
-        self.copy_button.configure(state="disabled")
-        self.export_button.configure(state="disabled")
         self.status.set("Analyzing audio… The first analysis may take a little longer.")
         self.progress.start(12)
         threading.Thread(target=self.analyze, args=(path, options), daemon=True).start()
@@ -355,6 +358,8 @@ class OnsetApp:
             )
             notes = note_values(timestamps, bpm, denominators, offset)
         except ValueError as error:
+            self.clear_results()
+            self.status.set("Could not calculate note values.")
             messagebox.showerror("Invalid settings", str(error), parent=self.root)
             return
         self.notes = notes
