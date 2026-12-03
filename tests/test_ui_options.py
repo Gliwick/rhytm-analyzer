@@ -54,12 +54,12 @@ class AdvancedOptionsTests(unittest.TestCase):
         app.hop_denominator = Mock(get=Mock(return_value="8"))
         app.denominators = {2: Mock(get=Mock(return_value=True)),
                             8: Mock(get=Mock(return_value=True))}
-        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 62.5, "wait": 31.25})
+        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 30, "wait": 31.25})
         app.calculate_wait.get.return_value = False
         app.advanced_fields["wait"].get.return_value = "15"
-        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 62.5, "wait": 15})
+        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 30, "wait": 15})
         app.advanced_enabled.get.return_value = False
-        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 62.5})
+        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 30})
 
     def test_peak_limits_and_defaults(self):
         app = OnsetApp.__new__(OnsetApp)
@@ -70,7 +70,7 @@ class AdvancedOptionsTests(unittest.TestCase):
         app.hop_denominator = Mock(get=Mock(return_value="8"))
         app.denominators = {8: Mock(get=Mock(return_value=True))}
         app.advanced_fields = {name: Mock(get=Mock(return_value="")) for name in ("pre_max", "post_max")}
-        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 62.5})
+        self.assertEqual(app.get_advanced_options(), {"hop_length_ms": 62.5, "pre_max": 30})
         for name in ("pre_max", "post_max"):
             for value in ("62.5", "63"):
                 app.advanced_fields[name].get.return_value = value
@@ -79,3 +79,5 @@ class AdvancedOptionsTests(unittest.TestCase):
             app.advanced_fields[name].get.return_value = "62.4"
             self.assertEqual(app.get_advanced_options()[name], 62.4)
             app.advanced_fields[name].get.return_value = ""
+        app.bpm.get.return_value = "300"
+        self.assertEqual(app.get_advanced_options()["pre_max"], 25)

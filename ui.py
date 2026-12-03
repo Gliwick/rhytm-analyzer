@@ -157,7 +157,7 @@ class OnsetApp:
                     field, text="Calculate based on minimum note value",
                     variable=self.calculate_wait, command=self.toggle_calculated_wait,
                 ).pack(side="left", padx=(5, 0))
-        ttk.Label(self.advanced_frame, text="Blank pre max uses the minimum note duration; other blank fields use librosa defaults.").grid(
+        ttk.Label(self.advanced_frame, text="Blank pre max uses the minimum note duration or 30 ms, whichever is smaller; other blank fields use librosa defaults.").grid(
             row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         self.filename = tk.StringVar(value="No file selected")
@@ -224,7 +224,7 @@ class OnsetApp:
         options = {"hop_length_ms": hop_length_ms(
             self.hop_numerator.get(), self.hop_denominator.get(), bpm, denominators)}
         max_peak_ms = 60_000 / bpm / max(denominators)
-        options["pre_max"] = max_peak_ms
+        options["pre_max"] = min(max_peak_ms, 30)
         if self.advanced_enabled.get():
             for name, variable in self.advanced_fields.items():
                 if name == "wait" and self.calculate_wait.get():

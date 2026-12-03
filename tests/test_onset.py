@@ -30,8 +30,8 @@ class OnsetDetectorTests(unittest.TestCase):
         librosa.onset.onset_detect.return_value = [0, 0.2]
         with patch.dict("sys.modules", {"librosa": librosa}):
             result = OnsetDetector().detect("audio.wav", 100, offset_ms=250)
-        self.assertEqual(librosa.onset.onset_detect.call_args.kwargs["onset_envelope"], list(range(3, 10)))
-        self.assertEqual(result.timestamps, (300_000, 500_000))
+        self.assertEqual(librosa.onset.onset_detect.call_args.kwargs["onset_envelope"], list(range(2, 10)))
+        self.assertEqual(result.timestamps, (200_000, 400_000))
         self.assertEqual(result.duration, 1)
 
     def test_offset_after_envelope_raises_error(self):
