@@ -49,7 +49,7 @@ def note_values(
     fraction in [0, 1]. A remainder rounded to 1 reaches the next full beat.
     Consecutive quantized positions determine note durations.
     The first retained onset must quantize to zero.
-    Two onsets at the same quantized position raise ValueError.
+    Onsets at the same quantized position produce a zero duration.
 
     If supplied, debug_log receives inputs, quantized positions, and results.
     Times are microseconds.
@@ -83,12 +83,8 @@ def note_values(
         result.append(position)
     log(f"positions_beats={result!r}")
     notes = []
-    for index, (previous, current) in enumerate(zip(result, result[1:]), start=1):
+    for previous, current in zip(result, result[1:]):
         fraction = current - previous
-        if fraction == 0:
-            log(f"ERROR: Duration rounds to zero. note_index={index}, "
-                f"position_beats={current}, completed_note_values={notes!r}")
-            raise ValueError("Duration rounds to zero.")
         notes.append(fraction)
         log(f"note_value={notes[-1]!r}, position_beats={current}")
     log(f"note_values result={notes!r}")

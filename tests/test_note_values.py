@@ -58,18 +58,18 @@ class NoteValuesTests(unittest.TestCase):
             ],
         )
 
-    def test_debug_log_keeps_all_inputs_and_partial_results_on_failure(self):
+    def test_debug_log_includes_onsets_at_same_quantized_position(self):
         log = []
-        with self.assertRaisesRegex(ValueError, "rounds to zero"):
-            note_values([0, 125_001, 374_999, 900_000], 120, (2,), debug_log=log)
+        notes = note_values([0, 125_001, 374_999, 900_000], 120, (2,), debug_log=log)
+        self.assertEqual(notes, [Fraction(1, 2), Fraction(0), Fraction(3, 2)])
         text = "\n".join(log)
         self.assertIn("timestamps_us=[0, 125001, 374999, 900000]", text)
         self.assertIn("bpm=120, denominators=(2,), offset_ms=0", text)
         self.assertIn("possible_note_values=[Fraction", text)
         self.assertIn("note_index=2, onset_us=374999, duration_us=374999", text)
         self.assertIn("position_beats=1/2", text)
-        self.assertIn("ERROR: Duration rounds to zero. note_index=2", text)
-        self.assertIn("completed_note_values=[Fraction(1, 2)]", text)
+        self.assertIn("note_value=Fraction(0, 1), position_beats=1/2", text)
+        self.assertEqual(log[-1], f"note_values result={notes!r}")
 
     def test_debug_log_includes_all_successful_values(self):
         log = []
@@ -120,14 +120,16 @@ class NoteValuesTests(unittest.TestCase):
             with self.subTest(duration=duration):
                 self.assertEqual(note_values([0, duration], 120, (2,)), [expected])
 
-    def test_rejects_duration_that_rounds_to_zero(self):
+    def test_allows_duration_that_rounds_to_zero(self):
         for duration in (0, 124_999, 125_000):
-            with self.subTest(duration=duration), self.assertRaisesRegex(ValueError, "rounds to zero"):
-                note_values([0, duration], 120, (2,))
+            with self.subTest(duration=duration):
+                self.assertEqual(note_values([0, duration], 120, (2,)), [Fraction(0)])
 
-    def test_rejects_onsets_at_same_quantized_position(self):
-        with self.assertRaisesRegex(ValueError, "rounds to zero"):
-            note_values([0, 125_001, 374_999], 120, (2,))
+    def test_allows_onsets_at_same_quantized_position(self):
+        self.assertEqual(
+            note_values([0, 125_001, 374_999], 120, (2,)),
+            [Fraction(1, 2), Fraction(0)],
+        )
 
     def test_two_beats_and_longer_durations(self):
         for duration, expected in (

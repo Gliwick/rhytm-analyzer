@@ -49,7 +49,7 @@ class UpdateNotesTests(unittest.TestCase):
 
     @patch("rhythm.ui.app.OnsetApp.show_note_error")
     def test_note_conversion_error_clears_previous_results(self, show_error):
-        self.app.analysis = Mock(timestamps=(0, 100_000), duration=1.0)
+        self.app.analysis = Mock(timestamps=(150_000, 250_000), duration=1.0)
         self.app.analysis_settings = parse_settings("120", "0", (2,), "1", "20", False, {})
         self.app.notes = [Mock()]
         self.app.timestamps = (0,)
@@ -68,11 +68,11 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.status.set.assert_called_once_with("Could not calculate note values.")
         show_error.assert_called_once()
         message, log = show_error.call_args.args
-        self.assertEqual(message, "Duration rounds to zero.")
+        self.assertEqual(message, "First onset duration must round to zero.")
         self.assertIn("Audio file: audio.wav", log)
-        self.assertIn("timestamps_us=[0, 100000]", log)
-        self.assertIn("duration_us=100000.0", log)
-        self.assertIn("ValueError: Duration rounds to zero.", log)
+        self.assertIn("timestamps_us=[150000, 250000]", log)
+        self.assertIn("duration_us=150000.0", log)
+        self.assertIn("ValueError: First onset duration must round to zero.", log)
 
     @patch("rhythm.ui.app.tk")
     @patch("rhythm.ui.app.ttk")
