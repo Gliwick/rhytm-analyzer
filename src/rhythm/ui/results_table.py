@@ -39,5 +39,5 @@ class ResultsTable(ttk.Frame):
         self.clear()
         for timestamp, note, position in zip(timestamps, notes, beat_positions(notes)):
             self.tree.insert("", "end", values=(format_time(timestamp),
-                                                f"{note.numerator}/{note.denominator}",
-                                                f"{position.numerator}/{position.denominator}"))
+                                                str(note),
+                                                str(position)))

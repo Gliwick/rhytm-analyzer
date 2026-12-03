@@ -19,7 +19,7 @@ class ExportTests(unittest.TestCase):
                              [Fraction(1, 3), Fraction(1, 2), Fraction(2)])
             with destination.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.reader(file))
-            self.assertEqual([row[2] for row in rows[1:]], ["0/1", "1/3", "5/6"])
+            self.assertEqual([row[2] for row in rows[1:]], ["0", "1/3", "5/6"])
 
     def setUp(self):
         self.app = make_app()
@@ -67,7 +67,7 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual(file.readline(), "sep=,\r\n")
                 self.assertEqual(list(csv.reader(file)), [
                     ["Onset timestamp ([m:]ss.mmm)", "Interval (beats)", "Position (beats)"],
-                    ["1.250", '="1/2"', '="0/1"'],
+                    ["1.250", '="1/2"', '="0"'],
                     ["1:02.500", '="1/4"', '="1/2"'],
                 ])
         self.assertEqual(save_dialog.call_args.kwargs["initialdir"], "/audio")
@@ -83,7 +83,7 @@ class ExportTests(unittest.TestCase):
             with destination.open(newline="", encoding="utf-8") as file:
                 self.assertEqual(list(csv.reader(file)), [
                     ["Onset timestamp ([m:]ss.mmm)", "Interval (beats)", "Position (beats)"],
-                    ["1.250", "1/2", "0/1"],
+                    ["1.250", "1/2", "0"],
                     ["1:02.500", "1/4", "1/2"],
                 ])
 

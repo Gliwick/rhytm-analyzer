@@ -267,7 +267,7 @@ class OnsetApp:
             return
         self.root.clipboard_clear()
         self.root.clipboard_append("\n".join(
-            f"{self.notes[i].numerator}/{self.notes[i].denominator}" for i in indices
+            str(self.notes[i]) for i in indices
         ))
         self.status.set(f"Copied {len(indices)} note values.")
 

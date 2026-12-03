@@ -33,8 +33,8 @@ def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequenc
         if positions is None:
             positions = beat_positions(notes)
         for timestamp, note, position in zip(timestamps, notes, positions):
-            value = f"{note.numerator}/{note.denominator}"
-            position_value = f"{position.numerator}/{position.denominator}"
+            value = str(note)
+            position_value = str(position)
             if excel_compatible:
                 # A text formula prevents Excel from interpreting fractions as dates.
                 value = f'="{value}"'
