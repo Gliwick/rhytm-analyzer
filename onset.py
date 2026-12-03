@@ -16,10 +16,10 @@ class OnsetDetector:
     """Load audio and detect the timestamps of sound onsets using librosa."""
 
     @staticmethod
-    def convert_advanced_options(
-        sample_rate: int, hop_length: int, options: dict[str, float | None]
+    def validate_advanced_options(
+        options: dict[str, float | int | None]
     ) -> dict[str, float | int]:
-        """Convert peak-picking durations from milliseconds to envelope frames."""
+        """Validate native librosa frame counts and omit defaulted options."""
         peak_options = {}
         for name, value in options.items():
             if name not in {"pre_max", "post_max", "pre_avg", "post_avg", "wait", "delta"}:
@@ -31,16 +31,20 @@ class OnsetDetector:
             if name == "delta":
                 peak_options[name] = value
             else:
-                frames = math.floor(value * sample_rate / (1_000 * hop_length))
-                peak_options[name] = frames + (1 if name in {"post_max", "post_avg"} else 0)
+                if not isinstance(value, int) or isinstance(value, bool):
+                    raise ValueError(f"{name} must be an integer number of hop frames.")
+                if name in {"post_max", "post_avg"} and value == 0:
+                    raise ValueError(f"{name} must be a positive number of hop frames.")
+                peak_options[name] = value
         return peak_options
 
     def detect(self, path: str, hop_length_ms: float | None = None, *,
-               offset_ms: float = 0, **options: float | None) -> Analysis:
+               offset_ms: float = 0, **options: float | int | None) -> Analysis:
         if hop_length_ms is not None and (not math.isfinite(hop_length_ms) or hop_length_ms <= 0):
             raise ValueError("Hop length must be a positive finite number of milliseconds.")
         if not math.isfinite(offset_ms) or offset_ms < 0:
             raise ValueError("Offset must be a non-negative finite number of milliseconds.")
+        peak_options = self.validate_advanced_options(options)
         # Loading librosa and its first analysis can take time, so defer the import.
         import librosa
 
@@ -51,7 +55,6 @@ class OnsetDetector:
         # Round down to whole samples, with a minimum of one sample.
         hop_length = (512 if hop_length_ms is None else
                       max(1, math.floor(sample_rate * hop_length_ms / 1_000)))
-        peak_options = self.convert_advanced_options(sample_rate, hop_length, options)
         envelope = librosa.onset.onset_strength(
             y=audio, sr=sample_rate, hop_length=hop_length
         )

@@ -16,6 +16,10 @@ Rhythm is a desktop app that detects audio onsets and converts their timing to n
 
 WAV, FLAC, OGG, and MP3 are typical inputs. Some other formats may require FFmpeg.
 
-**Advanced options** lets you set the hop length and onset peak-picking parameters before selecting a file. Leave a field blank to use librosa's default. Time values are in milliseconds; delta is unitless. Time windows are rounded down to whole frames, and the post windows include the current frame. Turn the toggle off to use defaults for all advanced options.
+Hop length is entered as a fraction of a beat, with its duration shown in milliseconds.
 
-Enable **Calculate based on minimum note value** to set wait to half the shortest selected note duration: one beat divided by the largest selected denominator, then divided by two. The current BPM and denominators are used when selecting an audio file; reselect the file to analyze again after changing them.
+**Advanced options** accepts integer hop-frame counts for pre max, post max, pre avg, post avg, and wait; delta is unitless. Values are passed directly to librosa. Post max and post avg must be positive; pre windows and wait can be zero. Pre max, post max, and wait must be strictly less than the shortest selected note duration in hop frames.
+
+Blank pre max and wait default to `min(round(30 / hop_ms), minimum_note_frames - 1)`. Blank post max, pre avg, post avg, and delta use librosa defaults. Turning advanced options off uses these same defaults.
+
+Use **Update notes** to analyze again after changing settings.

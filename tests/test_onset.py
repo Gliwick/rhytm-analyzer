@@ -59,27 +59,28 @@ class OnsetDetectorTests(unittest.TestCase):
         librosa.onset.onset_strength.return_value = [1, 2]
         librosa.onset.onset_detect.return_value = []
         with patch.dict("sys.modules", {"librosa": librosa}):
-            OnsetDetector().detect("audio.wav", pre_max=30, post_max=0,
+            OnsetDetector().detect("audio.wav", pre_max=30, post_max=1,
                                    pre_avg=None, post_avg=100, wait=15, delta=0.2)
         kwargs = librosa.onset.onset_detect.call_args.kwargs
         self.assertEqual(kwargs["hop_length"], 512)
         self.assertEqual({key: kwargs[key] for key in ("pre_max", "post_max", "post_avg", "wait", "delta")},
-                         {"pre_max": 2, "post_max": 1, "post_avg": 9, "wait": 1, "delta": 0.2})
+                         {"pre_max": 30, "post_max": 1, "post_avg": 100, "wait": 15, "delta": 0.2})
         self.assertNotIn("pre_avg", kwargs)
 
     def test_invalid_peak_settings(self):
-        for name, value in (("wait", -1), ("delta", float("nan")), ("pre_max", float("inf"))):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                OnsetDetector.convert_advanced_options(44_100, 441, {name: value})
+        for name, value in (("wait", -1), ("delta", float("nan")),
+                            ("pre_max", float("inf")), ("wait", 1.5),
+                            ("pre_avg", 2.0), ("post_max", 0),
+                            ("post_avg", 0), ("wait", True)):
+            with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                OnsetDetector.validate_advanced_options({name: value})
 
-    def test_convert_advanced_options(self):
-        convert = OnsetDetector.convert_advanced_options
-        self.assertEqual(convert(44_100, 441, {
-            "pre_max": 29, "post_max": 0, "pre_avg": 20,
-            "post_avg": 20, "wait": 0, "delta": 0.07,
-        }), {"pre_max": 2, "post_max": 1, "pre_avg": 2,
-             "post_avg": 3, "wait": 0, "delta": 0.07})
-        self.assertEqual(convert(48_000, 240, {"wait": 12.5, "delta": None}), {"wait": 2})
-        self.assertEqual(convert(44_100, 512, {"pre_max": None}), {})
+    def test_validate_advanced_options_preserves_native_frames(self):
+        validate = OnsetDetector.validate_advanced_options
+        options = {"pre_max": 0, "post_max": 1, "pre_avg": 20,
+                   "post_avg": 20, "wait": 0, "delta": 0.07}
+        self.assertEqual(validate(options), options)
+        self.assertEqual(validate({"wait": 12, "delta": None}), {"wait": 12})
+        self.assertEqual(validate({"pre_max": None}), {})
         with self.assertRaises(ValueError):
-            convert(44_100, 441, {"unknown": None})
+            validate({"unknown": None})

@@ -13,15 +13,6 @@ from note_values import NoteValue, note_values
 from csv_export import export_notes_csv, format_time
 
 
-def calculated_wait_ms(bpm: float, denominators: tuple[int, ...]) -> float:
-    """Calculate half the shortest selected note duration in milliseconds."""
-    if not math.isfinite(bpm) or bpm <= 0:
-        raise ValueError("BPM must be a positive finite number.")
-    if not denominators or any(d <= 0 for d in denominators):
-        raise ValueError("Select at least one positive denominator.")
-    return 60_000 / bpm / max(denominators) / 2
-
-
 def hop_length_ms(numerator: str, denominator: str, bpm: float,
                   denominators: tuple[int, ...]) -> float:
     """Validate a fraction of a beat and convert it to milliseconds."""
@@ -40,7 +31,11 @@ def hop_length_ms(numerator: str, denominator: str, bpm: float,
         raise ValueError("Hop length must have a positive integer numerator and denominator.") from None
     default = Fraction(1, math.lcm(*denominators))
     if (default / value).denominator != 1:
-        raise ValueError("The default hop length must be a multiple of the entered hop length.")
+        raise ValueError(
+            f"Maximum allowed hop length: {default.numerator}/{default.denominator} beats "
+            f"({float(default) * (60_000 / bpm):g} ms). "
+            "The default hop length must be a multiple of the entered hop length."
+        )
     result = float(value) * (60_000 / bpm)
     if not math.isfinite(result) or result <= 0:
         raise ValueError("Hop length is too small or too large to represent.")
@@ -125,40 +120,44 @@ class OnsetApp:
         ttk.Entry(hop_field, textvariable=self.hop_numerator, width=4).pack(side="left", padx=(5, 0))
         ttk.Label(hop_field, text="/").pack(side="left")
         ttk.Entry(hop_field, textvariable=self.hop_denominator, width=5).pack(side="left")
+        self.hop_ms_display = tk.StringVar()
+        ttk.Label(hop_field, textvariable=self.hop_ms_display).pack(side="left", padx=(8, 0))
+        for variable in (self.bpm, self.hop_numerator, self.hop_denominator,
+                         *self.denominators.values()):
+            variable.trace_add("write", self.update_hop_ms_display)
+        self.update_hop_ms_display()
 
         self.advanced_enabled = tk.BooleanVar(value=False)
         ttk.Checkbutton(settings, text="Advanced options", variable=self.advanced_enabled,
                         command=self.toggle_advanced).grid(row=3, column=0, columnspan=5, sticky="w", pady=(10, 0))
         self.advanced_frame = ttk.Frame(content)
         self.advanced_fields = {}
-        self.calculate_wait = tk.BooleanVar(value=False)
-        fields = (("pre_max", "Pre max (ms)"),
-                  ("post_max", "Post max (ms)"), ("pre_avg", "Pre avg (ms)"),
-                  ("post_avg", "Post avg (ms)"), ("wait", "Wait (ms)"),
-                  ("delta", "Delta"))
-        for index, (name, label) in enumerate(fields, start=1):
-            if name == "wait":
-                row, column = 2, 0
-            elif name == "delta":
-                row, column = 1, 2
-            else:
-                row, column = divmod(index, 3)
+        self.advanced_ms_displays = {}
+        fields = (("pre_max", "Pre max (frames)"),
+                  ("post_max", "Post max (frames)"), ("pre_avg", "Pre avg (frames)"),
+                  ("post_avg", "Post avg (frames)"), ("delta", "Delta"),
+                  ("wait", "Wait (frames)"))
+        for index, (name, label) in enumerate(fields):
+            row, column = divmod(index, 2) if index < 4 else (index - 2, 0)
             field = ttk.Frame(self.advanced_frame)
-            field.grid(row=row, column=column, columnspan=3 if name == "wait" else 1,
+            field.grid(row=row, column=column, columnspan=2 if name == "wait" else 1,
                        sticky="w", padx=(0, 12), pady=(4, 0))
             ttk.Label(field, text=label).pack(side="left")
             variable = tk.StringVar()
             self.advanced_fields[name] = variable
             entry = ttk.Entry(field, textvariable=variable, width=7)
             entry.pack(side="left", padx=(5, 0))
-            if name == "wait":
-                self.wait_entry = entry
-                ttk.Checkbutton(
-                    field, text="Calculate based on minimum note value",
-                    variable=self.calculate_wait, command=self.toggle_calculated_wait,
-                ).pack(side="left", padx=(5, 0))
-        ttk.Label(self.advanced_frame, text="Blank pre max uses the minimum note duration or 30 ms, whichever is smaller; other blank fields use librosa defaults.").grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+            if name != "delta":
+                display = tk.StringVar()
+                self.advanced_ms_displays[name] = display
+                ttk.Label(field, textvariable=display).pack(side="left", padx=(5, 0))
+        ttk.Label(self.advanced_frame, wraplength=620, text="Blank pre max and wait use frames nearest 30 ms, capped at minimum note frames minus one. Other blanks use librosa defaults.").grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        for variable in (self.bpm, self.hop_numerator, self.hop_denominator,
+                         *self.denominators.values(),
+                         *self.advanced_fields.values()):
+            variable.trace_add("write", self.update_advanced_ms_displays)
+        self.update_advanced_ms_displays()
 
         self.filename = tk.StringVar(value="No file selected")
         filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
@@ -212,43 +211,84 @@ class OnsetApp:
         else:
             self.advanced_frame.pack_forget()
 
-    def toggle_calculated_wait(self) -> None:
-        self.wait_entry.configure(state="disabled" if self.calculate_wait.get() else "normal")
+    def update_hop_ms_display(self, *_args: object) -> None:
+        try:
+            denominators = tuple(d for d, variable in self.denominators.items() if variable.get())
+            value = hop_length_ms(self.hop_numerator.get(), self.hop_denominator.get(),
+                                  float(self.bpm.get()), denominators)
+        except ValueError:
+            self.hop_ms_display.set("— ms")
+        else:
+            self.hop_ms_display.set(f"{value:.3f} ms")
 
-    def get_advanced_options(self) -> dict[str, float]:
+    def get_frame_timing(self) -> tuple[float, int, int]:
+        """Return hop milliseconds, minimum note frames, and default frames."""
         try:
             bpm = float(self.bpm.get())
         except ValueError:
             raise ValueError("BPM must be a positive finite number.") from None
         denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
-        options = {"hop_length_ms": hop_length_ms(
-            self.hop_numerator.get(), self.hop_denominator.get(), bpm, denominators)}
-        max_peak_ms = 60_000 / bpm / max(denominators)
-        options["pre_max"] = min(max_peak_ms, 30)
+        hop_ms = hop_length_ms(
+            self.hop_numerator.get(), self.hop_denominator.get(), bpm, denominators)
+        hop_beats = Fraction(int(self.hop_numerator.get()), int(self.hop_denominator.get()))
+        # Exact beat fractions avoid rounding an integral frame count down by one.
+        min_note_frames = int(Fraction(1, max(denominators)) / hop_beats)
+        default_frames = min(round(30 / hop_ms), min_note_frames - 1)
+        return hop_ms, min_note_frames, default_frames
+
+    def update_advanced_ms_displays(self, *_args: object) -> None:
+        try:
+            hop_ms, _, default_frames = self.get_frame_timing()
+        except ValueError:
+            for display in self.advanced_ms_displays.values():
+                display.set("— ms")
+            return
+        for name, display in self.advanced_ms_displays.items():
+            raw = self.advanced_fields[name].get().strip()
+            prefix = ""
+            try:
+                if raw:
+                    frames = int(raw)
+                    if frames < 0 or (name.startswith("post") and frames == 0):
+                        raise ValueError
+                elif name in {"pre_max", "wait"}:
+                    frames = default_frames
+                else:
+                    # Librosa defaults expressed using the selected nominal hop.
+                    frames = 1 if name == "post_max" else math.floor(100 / hop_ms)
+                    if name == "post_avg":
+                        frames += 1
+                    prefix = "≈ "
+                display.set(f"{prefix}{frames * hop_ms:.3f} ms")
+            except ValueError:
+                display.set("— ms")
+
+    def get_advanced_options(self) -> dict[str, float | int]:
+        hop_ms, min_note_frames, default_frames = self.get_frame_timing()
+        options: dict[str, float | int] = {"hop_length_ms": hop_ms}
+        options["pre_max"] = default_frames
+        options["wait"] = default_frames
         if self.advanced_enabled.get():
             for name, variable in self.advanced_fields.items():
-                if name == "wait" and self.calculate_wait.get():
-                    continue
                 raw = variable.get().strip()
                 if not raw:
                     continue
                 try:
-                    value = float(raw)
+                    value = float(raw) if name == "delta" else int(raw)
                 except ValueError:
-                    raise ValueError("Advanced values must be numbers.") from None
+                    if name != "delta":
+                        raise ValueError("Time windows and wait must be integer hop frames.") from None
+                    raise ValueError("Delta must be a number.") from None
                 if not math.isfinite(value) or value < 0:
                     raise ValueError("Advanced values must be finite and non-negative.")
-                if name in {"pre_max", "post_max"} and value >= max_peak_ms:
+                if name in {"post_max", "post_avg"} and value == 0:
+                    raise ValueError(f"{name.replace('_', ' ').capitalize()} must be positive.")
+                if name in {"pre_max", "post_max", "wait"} and value >= min_note_frames:
                     raise ValueError(f"{name.replace('_', ' ').capitalize()} must be less than "
-                                     f"{max_peak_ms:g} ms (the minimum note duration).")
+                                     f"{min_note_frames} hop frames (the minimum note duration). "
+                                     f"Maximum allowed: {min_note_frames - 1} hop frames "
+                                     f"({(min_note_frames - 1) * hop_ms:g} ms).")
                 options[name] = value
-            if self.calculate_wait.get():
-                try:
-                    bpm = float(self.bpm.get())
-                except ValueError:
-                    raise ValueError("BPM must be a positive finite number.") from None
-                denominators = tuple(d for d, selected in self.denominators.items() if selected.get())
-                options["wait"] = calculated_wait_ms(bpm, denominators)
         return options
 
     def choose_file(self) -> None:
@@ -292,7 +332,7 @@ class OnsetApp:
         self.copy_button.configure(state="disabled")
         self.export_button.configure(state="disabled")
 
-    def start_analysis(self, path: str, options: dict[str, float]) -> None:
+    def start_analysis(self, path: str, options: dict[str, float | int]) -> None:
         self.analysis_settings = (float(self.bpm.get()),
                                   tuple(d for d, selected in self.denominators.items() if selected.get()),
                                   options["offset_ms"])
@@ -305,7 +345,7 @@ class OnsetApp:
         self.progress.start(12)
         threading.Thread(target=self.analyze, args=(path, options), daemon=True).start()
 
-    def analyze(self, path: str, options: dict[str, float]) -> None:
+    def analyze(self, path: str, options: dict[str, float | int]) -> None:
         # Tk widgets are accessed only on the main thread.
         try:
             result = self.detector.detect(path, **options)
