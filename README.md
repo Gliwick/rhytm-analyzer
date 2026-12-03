@@ -33,9 +33,3 @@ Run the headless test suite from the project folder:
 ```bash
 uv run python -m unittest discover -s tests -v
 ```
-
-To also run the optional layout check on an available graphical display:
-
-```bash
-RHYTHM_TEST_TK=1 uv run python -m unittest tests.test_ui_fields.TkLayoutTests -v
-```

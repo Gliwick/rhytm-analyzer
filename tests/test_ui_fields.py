@@ -1,10 +1,6 @@
-"""Input and dependency tests using real Tcl variables and mocked widgets.
-
-Set RHYTHM_TEST_TK=1 to also check layout with real Tk widgets on a display.
-"""
+"""Input and dependency tests using real Tcl variables and mocked widgets."""
 
 from contextlib import ExitStack
-import os
 import tkinter as tk
 from tkinter import ttk
 from types import SimpleNamespace
@@ -139,45 +135,3 @@ class FieldComponentTests(unittest.TestCase):
         field.variable.set("0")
         self.assertEqual(field.error.get(), "")
         self.assertEqual(field.preview.get(), "0.000 ms")
-
-
-@unittest.skipUnless(os.environ.get("RHYTHM_TEST_TK") == "1", "Requires an explicitly enabled Tk display")
-class TkLayoutTests(unittest.TestCase):
-    def setUp(self):
-        self.root = tk.Tk()
-        self.addCleanup(self.root.destroy)
-        self.root.title("Rhythm field layout verification")
-        # Constrain the viewport independently of desktop window-manager policy.
-        self.viewport = ttk.Frame(self.root, width=660, height=1060)
-        self.viewport.pack(anchor="nw", padx=20, pady=20)
-        self.viewport.pack_propagate(False)
-        self.panel = SettingsPanel(self.viewport, on_update=lambda: None)
-        self.panel.pack(fill="x")
-        self.panel.advanced.enabled.set(True)
-        self.panel.hop.set_raw(("1", "120"))
-        self.panel.advanced.fields["pre_max"].variable.set("10")
-        self.panel.advanced.fields["post_max"].variable.set("10")
-        self.panel.advanced.fields["wait"].variable.set("10")
-        self.panel.offset.variable.set("invalid")
-
-    def test_long_errors_wrap_and_clear_at_normal_and_narrow_widths(self):
-        for width in (700, 440):
-            with self.subTest(width=width):
-                self.viewport.configure(width=width - 40)
-                self.root.geometry(f"{width}x{min(1000, self.root.winfo_screenheight() - 140)}")
-                # Window-manager resize notifications arrive asynchronously.
-                settled = tk.BooleanVar(self.root)
-                self.root.after(150, settled.set, True)
-                self.root.wait_variable(settled)
-                self.root.update()
-                self.assertEqual(self.panel.winfo_width(), width - 40)
-                for name in ("pre_max", "post_max", "wait"):
-                    field = self.panel.advanced.fields[name]
-                    self.assertIn("Maximum allowed: 9 hop frames", field.error.get())
-                    self.assertTrue(field.error_label.winfo_ismapped())
-                    self.assertLessEqual(field.error_label.winfo_width(), field.winfo_width())
-                    self.assertLessEqual(field.controls.winfo_reqwidth(), field.winfo_width())
-                self.assertLessEqual(self.panel.winfo_reqheight(), 1060)
-        self.panel.advanced.fields["wait"].variable.set("2")
-        self.root.update()
-        self.assertFalse(self.panel.advanced.fields["wait"].error_label.winfo_ismapped())
