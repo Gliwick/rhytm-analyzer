@@ -10,4 +10,5 @@ def make_app():
           patch("rhythm.ui.app.SettingsPanel"), patch("rhythm.ui.app.ResultsTable")):
         app = OnsetApp(Mock(), Mock())
     app.excel_compatible.get.return_value = True
+    app.only_selected.get.return_value = False
     return app

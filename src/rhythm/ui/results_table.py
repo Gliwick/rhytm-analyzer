@@ -29,6 +29,11 @@ class ResultsTable(ttk.Frame):
     def clear(self) -> None:
         self.tree.delete(*self.tree.get_children())
 
+    def selected_indices(self) -> list[int]:
+        """Return selected row indices in display order."""
+        selected = set(self.tree.selection())
+        return [i for i, item in enumerate(self.tree.get_children()) if item in selected]
+
     def show_notes(self, timestamps: Sequence[int], notes: Sequence[NoteValue]) -> None:
         self.clear()
         for number, (timestamp, note) in enumerate(zip(timestamps, notes), start=1):

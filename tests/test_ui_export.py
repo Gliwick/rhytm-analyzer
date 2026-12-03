@@ -62,3 +62,27 @@ class ExportTests(unittest.TestCase):
         self.app.export_csv()
         show_error.assert_called_once()
         self.app.status.set.assert_not_called()
+
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename")
+    def test_selection_applies_to_copy_and_export(self, save_dialog):
+        self.app.only_selected.get.return_value = True
+        self.app.table.selected_indices.return_value = [1]
+        self.app.copy_timestamps()
+        self.app.root.clipboard_append.assert_called_once_with("1/4")
+        with TemporaryDirectory() as directory:
+            destination = Path(directory) / "result.csv"
+            save_dialog.return_value = str(destination)
+            self.app.export_csv()
+            with destination.open(newline="", encoding="utf-8") as file:
+                file.readline()
+                self.assertEqual(list(csv.reader(file))[1:], [["2", "1:02.500", '="1/4"']])
+
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename")
+    def test_empty_selection_does_not_copy_or_export(self, save_dialog):
+        self.app.only_selected.get.return_value = True
+        self.app.table.selected_indices.return_value = []
+        self.app.copy_timestamps()
+        self.app.export_csv()
+        self.app.root.clipboard_clear.assert_not_called()
+        save_dialog.assert_not_called()
+        self.app.status.set.assert_called_with("Select at least one line first.")

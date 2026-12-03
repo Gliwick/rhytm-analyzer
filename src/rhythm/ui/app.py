@@ -75,6 +75,10 @@ class OnsetApp:
         )
         self.export_button.pack(side="right", padx=(0, 8))
 
+        self.only_selected = tk.BooleanVar(root, value=False)
+        ttk.Checkbutton(content, text="Only selected lines", variable=self.only_selected).pack(
+            anchor="e", pady=(6, 0)
+        )
         self.excel_compatible = tk.BooleanVar(root, value=True)
         ttk.Checkbutton(content, text="Excel-compatible CSV", variable=self.excel_compatible).pack(
             anchor="e", pady=(6, 0)
@@ -197,13 +201,29 @@ class OnsetApp:
         self.export_button.configure(state="normal" if notes else "disabled")
         self.status.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
 
+    def output_indices(self) -> list[int]:
+        if self.only_selected.get():
+            indices = self.table.selected_indices()
+            if not indices:
+                self.status.set("Select at least one line first.")
+            return indices
+        return list(range(len(self.notes)))
+
     def copy_timestamps(self) -> None:
+        indices = self.output_indices()
+        if not indices:
+            return
         self.root.clipboard_clear()
-        self.root.clipboard_append("\n".join(f"{note.numerator}/{note.denominator}" for note in self.notes))
-        self.status.set(f"Copied {len(self.notes)} note values.")
+        self.root.clipboard_append("\n".join(
+            f"{self.notes[i].numerator}/{self.notes[i].denominator}" for i in indices
+        ))
+        self.status.set(f"Copied {len(indices)} note values.")
 
     def export_csv(self) -> None:
         if self.path is None or not self.notes:
+            return
+        indices = self.output_indices()
+        if not indices:
             return
         audio_path = Path(self.path)
         path = filedialog.asksaveasfilename(
@@ -217,12 +237,14 @@ class OnsetApp:
         if not path:
             return
         try:
-            export_notes_csv(path, self.timestamps, self.notes,
-                             excel_compatible=self.excel_compatible.get())
+            export_notes_csv(path, [self.timestamps[i] for i in indices],
+                             [self.notes[i] for i in indices],
+                             excel_compatible=self.excel_compatible.get(),
+                             onset_numbers=[i + 1 for i in indices])
         except OSError as error:
             messagebox.showerror("Export failed", str(error), parent=self.root)
             return
-        self.status.set(f"Exported {len(self.notes)} note values to {Path(path).name}.")
+        self.status.set(f"Exported {len(indices)} note values to {Path(path).name}.")
 
     def close(self) -> None:
         self.root.after_cancel(self.poll_id)
