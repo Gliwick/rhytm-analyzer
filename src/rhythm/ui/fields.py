@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from types import MappingProxyType
 
+from rhythm.ui.denominator_field import DENOMINATORS
+
 
 @dataclass(frozen=True)
 class FrameTiming:
@@ -136,20 +138,6 @@ class FrameField(NumericField):
 
 
 @dataclass(frozen=True)
-class DenominatorField:
-    """Available subdivisions and the initial selection."""
-
-    label: str = "Denominators"
-    choices: tuple[int, ...] = (2, 3, 4, 5, 6, 8, 12, 16)
-    initial: tuple[int, ...] = (12,)
-
-    def validate(self, values: tuple[int, ...]) -> tuple[int, ...]:
-        if not values or any(not isinstance(d, int) or isinstance(d, bool) or d <= 0 for d in values):
-            raise ValueError("Select at least one positive denominator.")
-        return values
-
-
-@dataclass(frozen=True)
 class BeatFractionField:
     """An exact beat fraction with optional subdivision constraints."""
 
@@ -228,7 +216,6 @@ BPM = NumericField("bpm", "BPM", inclusive=False,
 OFFSET = NumericField("offset_ms", "Offset", unit="ms",
                       error_message="Offset must be a non-negative finite number of milliseconds.", initial="0")
 HOP = BeatFractionField("hop", "Hop length", require_default_multiple=True)
-DENOMINATORS = DenominatorField()
 
 ADVANCED_FIELDS = MappingProxyType({field.name: field for field in (
     FrameField("pre_max", "Pre max", timing_default=True, limit_to_note=True),

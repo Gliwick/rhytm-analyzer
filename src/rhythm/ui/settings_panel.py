@@ -4,10 +4,12 @@ from collections.abc import Callable
 import tkinter as tk
 from tkinter import ttk
 
-from rhythm.ui.fields import BPM, DENOMINATORS, HOP, OFFSET
+from rhythm.ui.denominator_field import DENOMINATORS
+from rhythm.ui.denominator_selection import DenominatorSelection
+from rhythm.ui.fields import BPM, HOP, OFFSET
 from rhythm.ui.settings import AnalysisSettings, parse_settings
 from rhythm.ui.advanced_panel import AdvancedPanel
-from rhythm.ui.field_components import DenominatorSelection, EntryField, FractionField
+from rhythm.ui.field_components import EntryField, FractionField
 
 
 class SettingsPanel(ttk.Frame):
@@ -26,7 +28,7 @@ class SettingsPanel(ttk.Frame):
         self.update_button.grid(row=1, column=1, sticky="e", pady=(6, 0))
         self.denominators = DenominatorSelection(basic, DENOMINATORS)
         self.denominators.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
-        self._default_hop = HOP.default(self.denominators.raw_value())
+        self._default_hop = HOP.default(self.denominators.read())
         self.hop = FractionField(basic, HOP, initial=self._default_hop)
         self.hop.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self.advanced = AdvancedPanel(self)
@@ -38,10 +40,13 @@ class SettingsPanel(ttk.Frame):
         self.update_timing()
 
     def selected_denominators(self) -> tuple[int, ...]:
-        return self.denominators.raw_value()
+        return self.denominators.read()
 
     def update_default_hop(self) -> None:
-        new_default = HOP.default(self.selected_denominators())
+        try:
+            new_default = HOP.default(self.selected_denominators())
+        except ValueError:
+            new_default = ("", "")
         self._updating_default = True
         try:
             if self.hop.raw_value() == self._default_hop:

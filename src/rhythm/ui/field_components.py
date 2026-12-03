@@ -4,7 +4,7 @@ from collections.abc import Callable
 import tkinter as tk
 from tkinter import ttk
 
-from rhythm.ui.fields import BeatFractionField, DenominatorField, FrameTiming, NumericField
+from rhythm.ui.fields import BeatFractionField, FrameTiming, NumericField
 
 
 class FieldComponent(ttk.Frame):
@@ -138,31 +138,3 @@ class FractionField(FieldComponent):
         if self.bpm is None or self.denominators is None:
             return None
         return self.definition.timing(self.raw_value(), self.bpm, self.denominators)
-
-
-class DenominatorSelection(FieldComponent):
-    """Selected note denominators, with the same inline feedback as entries."""
-
-    def __init__(self, parent: tk.Misc, definition: DenominatorField, *,
-                 on_change: Callable[[], None] | None = None) -> None:
-        super().__init__(parent, definition.label, on_change=on_change)
-        self.definition = definition
-        self.variables: dict[int, tk.BooleanVar] = {}
-        # Two rows also fit the application's minimum window width.
-        for index, denominator in enumerate(definition.choices):
-            selected = tk.BooleanVar(self, value=denominator in definition.initial)
-            self.variables[denominator] = selected
-            ttk.Checkbutton(self.controls, text=str(denominator), variable=selected).grid(
-                row=index // 4, column=index % 4, sticky="w")
-            selected.trace_add("write", self._changed)
-        self.refresh()
-
-    def raw_value(self) -> tuple[int, ...]:
-        return tuple(d for d, variable in self.variables.items() if variable.get())
-
-    def read(self) -> tuple[int, ...]:
-        return self.definition.validate(self.raw_value())
-
-    def preview_text(self) -> str:
-        self.read()
-        return ""
