@@ -52,11 +52,18 @@ class OnsetApp:
         self.settings_panel = SettingsPanel(content)
         self.settings_panel.pack(fill="x", pady=(12, 0))
 
+        file_info = ttk.Frame(content)
+        file_info.pack(fill="x", pady=(12, 8))
+        file_info.columnconfigure(0, weight=1)
         self.filename = tk.StringVar(root, value="No file selected")
-        filename_label = ttk.Label(content, textvariable=self.filename, wraplength=570)
-        filename_label.pack(fill="x", pady=(12, 8))
+        filename_label = ttk.Label(file_info, textvariable=self.filename, wraplength=570)
+        filename_label.grid(row=0, column=0, sticky="w")
         filename_label.bind(
             "<Configure>", lambda event: filename_label.configure(wraplength=event.width)
+        )
+        self.audio_summary = tk.StringVar(root, value="")
+        ttk.Label(file_info, textvariable=self.audio_summary).grid(
+            row=0, column=1, sticky="e", padx=(12, 0)
         )
 
         self.table = ResultsTable(content)
@@ -122,6 +129,7 @@ class OnsetApp:
     def clear_results(self) -> None:
         self.timestamps = ()
         self.notes = []
+        self.audio_summary.set("")
         self.table.clear()
         self.copy_button.configure(state="disabled")
         self.export_button.configure(state="disabled")
@@ -199,7 +207,8 @@ class OnsetApp:
         self.table.show_notes(self.timestamps, notes)
         self.copy_button.configure(state="normal" if notes else "disabled")
         self.export_button.configure(state="normal" if notes else "disabled")
-        self.status.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
+        self.audio_summary.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
+        self.status.set("Ready.")
 
     def output_indices(self) -> list[int]:
         if self.only_selected.get():
