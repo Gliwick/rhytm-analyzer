@@ -4,6 +4,14 @@ from dataclasses import dataclass
 import math
 
 
+def _is_finite_number(value: float | int) -> bool:
+    try:
+        return (isinstance(value, (int, float)) and not isinstance(value, bool)
+                and math.isfinite(value))
+    except OverflowError:
+        return False
+
+
 @dataclass(frozen=True)
 class Analysis:
     """Onset timestamps in integer microseconds and audio duration in seconds."""
@@ -20,29 +28,28 @@ class OnsetDetector:
         options: dict[str, float | int | None]
     ) -> dict[str, float | int]:
         """Validate native librosa frame counts and omit defaulted options."""
+        frame_minimums = {"pre_max": 0, "post_max": 1, "pre_avg": 0, "post_avg": 1, "wait": 0}
         peak_options = {}
         for name, value in options.items():
-            if name not in {"pre_max", "post_max", "pre_avg", "post_avg", "wait", "delta"}:
+            if name not in frame_minimums and name != "delta":
                 raise ValueError(f"Unknown onset option: {name}")
             if value is None:
                 continue
-            if not math.isfinite(value) or value < 0:
+            if not _is_finite_number(value) or value < 0:
                 raise ValueError(f"{name} must be a non-negative finite number.")
-            if name == "delta":
-                peak_options[name] = value
-            else:
-                if not isinstance(value, int) or isinstance(value, bool):
+            if name in frame_minimums:
+                if not isinstance(value, int):
                     raise ValueError(f"{name} must be an integer number of hop frames.")
-                if name in {"post_max", "post_avg"} and value == 0:
+                if value < frame_minimums[name]:
                     raise ValueError(f"{name} must be a positive number of hop frames.")
-                peak_options[name] = value
+            peak_options[name] = value
         return peak_options
 
     def detect(self, path: str, hop_length_ms: float | None = None, *,
                offset_ms: float = 0, **options: float | int | None) -> Analysis:
-        if hop_length_ms is not None and (not math.isfinite(hop_length_ms) or hop_length_ms <= 0):
+        if hop_length_ms is not None and (not _is_finite_number(hop_length_ms) or hop_length_ms <= 0):
             raise ValueError("Hop length must be a positive finite number of milliseconds.")
-        if not math.isfinite(offset_ms) or offset_ms < 0:
+        if not _is_finite_number(offset_ms) or offset_ms < 0:
             raise ValueError("Offset must be a non-negative finite number of milliseconds.")
         peak_options = self.validate_advanced_options(options)
         # Loading librosa and its first analysis can take time, so defer the import.

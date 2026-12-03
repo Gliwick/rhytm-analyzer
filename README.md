@@ -26,10 +26,16 @@ Use **Update notes** to analyze again after changing settings.
 
 ## Development
 
-Production code lives in `src/rhythm`. The `ui` package contains the app coordinator, settings panels, and results table. Settings parsing and timing calculations live in `settings.py`, independently of Tkinter.
+Production code lives in `src/rhythm`. UI form parsing, defaults, previews, and analysis snapshots live under `ui`: `fields.py` defines field behavior, `field_components.py` provides reusable inputs, and `settings.py` collects their values. The onset detector is independent of the UI and validates its native arguments and audio-dependent conditions. Detection errors are passed from the worker to the UI for display.
 
 Run the headless test suite from the project folder:
 
 ```bash
 uv run python -m unittest discover -s tests -v
+```
+
+To also run the optional layout check on an available graphical display:
+
+```bash
+RHYTHM_TEST_TK=1 uv run python -m unittest tests.test_ui_fields.TkLayoutTests -v
 ```

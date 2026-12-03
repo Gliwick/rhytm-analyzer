@@ -3,64 +3,53 @@
 import tkinter as tk
 from tkinter import ttk
 
-from rhythm.settings import FrameTiming, frame_preview
+from rhythm.ui.fields import ADVANCED_FIELDS, FrameTiming
+from rhythm.ui.field_components import EntryField
 
 
-# name, label, row, column, column span; delta is the only unitless field.
-FIELDS = (
-    ("pre_max", "Pre max (frames)", 0, 0, 1),
-    ("post_max", "Post max (frames)", 0, 1, 1),
-    ("pre_avg", "Pre avg (frames)", 1, 0, 1),
-    ("post_avg", "Post avg (frames)", 1, 1, 1),
-    ("delta", "Delta", 2, 0, 1),
-    ("wait", "Wait (frames)", 3, 0, 2),
-)
+# Placement belongs to the panel; field behavior and labels belong to definitions.
+FIELD_LAYOUT = ((0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (2, 0, 1), (3, 0, 2))
 
 
 class AdvancedPanel(ttk.Frame):
-    """Own the visibility toggle, raw inputs, and frame-duration previews."""
+    """Arrange advanced fields and control their visibility."""
 
     def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent)
         self.enabled = tk.BooleanVar(self, value=False)
-        ttk.Checkbutton(self, text="Advanced options", variable=self.enabled,
-                        command=self.toggle).pack(anchor="w")
+        ttk.Checkbutton(self, text="Advanced options", variable=self.enabled).pack(anchor="w")
         self.body = ttk.Frame(self)
-        self.fields: dict[str, tk.StringVar] = {}
-        self.ms_displays: dict[str, tk.StringVar] = {}
-        self.timing: FrameTiming | None = None
-        for name, label, row, column, span in FIELDS:
-            field = ttk.Frame(self.body)
+        self.body.columnconfigure((0, 1), weight=1, uniform="advanced")
+        self.fields: dict[str, EntryField] = {}
+        for definition, (row, column, span) in zip(ADVANCED_FIELDS.values(), FIELD_LAYOUT, strict=True):
+            field = EntryField(self.body, definition)
             field.grid(row=row, column=column, columnspan=span,
-                       sticky="w", padx=(0, 12), pady=(4, 0))
-            ttk.Label(field, text=label).pack(side="left")
-            variable = tk.StringVar(self)
-            self.fields[name] = variable
-            ttk.Entry(field, textvariable=variable, width=7).pack(side="left", padx=(5, 0))
-            if name != "delta":
-                display = tk.StringVar(self)
-                self.ms_displays[name] = display
-                ttk.Label(field, textvariable=display).pack(side="left", padx=(5, 0))
-            variable.trace_add("write", self.update_previews)
-        ttk.Label(
-            self.body, wraplength=620,
+                       sticky="new", padx=(0, 12), pady=(6, 0))
+            self.fields[definition.name] = field
+        self.help_label = ttk.Label(
+            self.body, wraplength=620, justify="left",
             text="Blank pre max and wait use frames nearest 30 ms, capped at minimum note frames minus one. Other blanks use librosa defaults.",
-        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.update_previews()
+        )
+        self.help_label.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.body.bind("<Configure>", self._resize_help)
+        self.enabled.trace_add("write", self.toggle)
+        self.toggle()
 
-    def toggle(self) -> None:
-        if self.enabled.get():
+    def _resize_help(self, event: tk.Event) -> None:
+        self.help_label.configure(wraplength=max(80, event.width))
+
+    def toggle(self, *_args: object) -> None:
+        enabled = self.enabled.get()
+        for field in self.fields.values():
+            field.set_feedback_enabled(enabled)
+        if enabled:
             self.body.pack(fill="x", pady=(6, 0))
         else:
             self.body.pack_forget()
 
     def raw_values(self) -> dict[str, str]:
-        return {name: variable.get() for name, variable in self.fields.items()}
+        return {name: field.raw_value() for name, field in self.fields.items()}
 
     def set_timing(self, timing: FrameTiming | None) -> None:
-        self.timing = timing
-        self.update_previews()
-
-    def update_previews(self, *_args: object) -> None:
-        for name, display in self.ms_displays.items():
-            display.set(frame_preview(name, self.fields[name].get(), self.timing))
+        for field in self.fields.values():
+            field.set_timing(timing)

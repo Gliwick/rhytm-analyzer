@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 from rhythm.onset import Analysis, OnsetDetector
 from rhythm.note_values import NoteValue, note_values
 from rhythm.csv_export import export_notes_csv, format_time
-from rhythm.settings import AnalysisSettings
+from rhythm.ui.settings import AnalysisSettings
 from rhythm.ui.settings_panel import SettingsPanel
 from rhythm.ui.results_table import ResultsTable
 
@@ -145,7 +145,7 @@ class OnsetApp:
             self.choose_button.configure(state="normal")
             self.settings_panel.set_busy(False)
             if isinstance(result, Exception):
-                self.status.set("Could not analyze this file. Choose another audio file.")
+                self.status.set("Analysis failed. Adjust the settings or choose another file.")
                 messagebox.showerror(
                     "Audio analysis failed",
                     f"Could not read or analyze the selected audio.\n\n"

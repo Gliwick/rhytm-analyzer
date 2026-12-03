@@ -4,81 +4,77 @@ from collections.abc import Callable
 import tkinter as tk
 from tkinter import ttk
 
-from rhythm.settings import AnalysisSettings, default_hop, frame_timing, parse_bpm, parse_settings
+from rhythm.ui.fields import BPM, DENOMINATORS, HOP, OFFSET
+from rhythm.ui.settings import AnalysisSettings, parse_settings
 from rhythm.ui.advanced_panel import AdvancedPanel
+from rhythm.ui.field_components import DenominatorSelection, EntryField, FractionField
 
 
 class SettingsPanel(ttk.Frame):
-    """Own settings variables and notify the app when an update is requested."""
+    """Arrange setting components and coordinate their timing dependencies."""
 
     def __init__(self, parent: tk.Misc, *, on_update: Callable[[], None]) -> None:
         super().__init__(parent)
         basic = ttk.Frame(self)
         basic.pack(fill="x")
-        ttk.Label(basic, text="BPM").grid(row=0, column=0, sticky="w")
-        self.bpm = tk.StringVar(self, value="120")
-        ttk.Entry(basic, textvariable=self.bpm, width=10).grid(row=0, column=1, padx=(6, 16))
-        ttk.Label(basic, text="Offset (ms)").grid(row=0, column=2, sticky="w")
-        self.offset = tk.StringVar(self, value="0")
-        ttk.Entry(basic, textvariable=self.offset, width=10).grid(row=0, column=3, padx=6)
+        basic.columnconfigure((0, 1), weight=1, uniform="basic")
+        self.bpm = EntryField(basic, BPM, width=10)
+        self.bpm.grid(row=0, column=0, sticky="new", padx=(0, 12))
+        self.offset = EntryField(basic, OFFSET, width=10)
+        self.offset.grid(row=0, column=1, sticky="new")
         self.update_button = ttk.Button(basic, text="Update notes", command=on_update)
-        self.update_button.grid(row=0, column=4, padx=10)
-        ttk.Label(basic, text="Denominators").grid(row=1, column=0, sticky="w", pady=(10, 0))
-        denominator_frame = ttk.Frame(basic)
-        denominator_frame.grid(row=1, column=1, columnspan=4, sticky="w", pady=(10, 0))
-        self.denominators: dict[int, tk.BooleanVar] = {}
-        for denominator in (2, 3, 4, 5, 6, 8, 12, 16):
-            selected = tk.BooleanVar(self, value=denominator == 12)
-            self.denominators[denominator] = selected
-            ttk.Checkbutton(denominator_frame, text=str(denominator), variable=selected).pack(side="left")
-
-        self.hop_numerator = tk.StringVar(self, value="1")
-        self.hop_denominator = tk.StringVar(self, value="12")
-        self._default_hop = ("1", "12")
-        hop_field = ttk.Frame(basic)
-        hop_field.grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
-        ttk.Label(hop_field, text="Hop length (beats)").pack(side="left")
-        ttk.Entry(hop_field, textvariable=self.hop_numerator, width=4).pack(side="left", padx=(5, 0))
-        ttk.Label(hop_field, text="/").pack(side="left")
-        ttk.Entry(hop_field, textvariable=self.hop_denominator, width=5).pack(side="left")
-        self.hop_ms_display = tk.StringVar(self)
-        ttk.Label(hop_field, textvariable=self.hop_ms_display).pack(side="left", padx=(8, 0))
-
+        self.update_button.grid(row=1, column=1, sticky="e", pady=(6, 0))
+        self.denominators = DenominatorSelection(basic, DENOMINATORS)
+        self.denominators.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self._default_hop = HOP.default(self.denominators.raw_value())
+        self.hop = FractionField(basic, HOP, initial=self._default_hop)
+        self.hop.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self.advanced = AdvancedPanel(self)
         self.advanced.pack(fill="x", pady=(10, 0))
-        # Use one denominator callback so defaults settle before previews refresh.
-        for selected in self.denominators.values():
-            selected.trace_add("write", self.update_default_hop)
-        for variable in (self.bpm, self.hop_numerator, self.hop_denominator):
-            variable.trace_add("write", self.update_timing)
+        self._updating_default = False
+        self.bpm.on_change = self.update_timing
+        self.hop.on_change = self.update_timing
+        self.denominators.on_change = self.update_default_hop
         self.update_timing()
 
     def selected_denominators(self) -> tuple[int, ...]:
-        return tuple(d for d, selected in self.denominators.items() if selected.get())
+        return self.denominators.raw_value()
 
-    def update_default_hop(self, *_args: object) -> None:
-        current = (self.hop_numerator.get(), self.hop_denominator.get())
-        new_default = default_hop(self.selected_denominators())
-        if current == self._default_hop:
-            self.hop_numerator.set(new_default[0])
-            self.hop_denominator.set(new_default[1])
-        self._default_hop = new_default
+    def update_default_hop(self) -> None:
+        new_default = HOP.default(self.selected_denominators())
+        self._updating_default = True
+        try:
+            if self.hop.raw_value() == self._default_hop:
+                self.hop.set_raw(new_default)
+            self._default_hop = new_default
+        finally:
+            self._updating_default = False
         self.update_timing()
 
-    def update_timing(self, *_args: object) -> None:
+    def update_timing(self) -> None:
+        if self._updating_default:
+            return
+        # Read dependencies separately so each error stays beside its own input.
         try:
-            timing = frame_timing(self.hop_numerator.get(), self.hop_denominator.get(),
-                                  parse_bpm(self.bpm.get()), self.selected_denominators())
+            bpm = self.bpm.read()
+        except ValueError:
+            bpm = None
+        try:
+            denominators = self.denominators.read()
+        except ValueError:
+            denominators = None
+        self.hop.set_context(bpm, denominators)
+        try:
+            timing = self.hop.read_timing()
         except ValueError:
             timing = None
-        self.hop_ms_display.set("— ms" if timing is None else f"{timing.hop_ms:.3f} ms")
         self.advanced.set_timing(timing)
 
     def read_settings(self) -> AnalysisSettings:
+        numerator, denominator = self.hop.raw_value()
         return parse_settings(
-            self.bpm.get(), self.offset.get(), self.selected_denominators(),
-            self.hop_numerator.get(), self.hop_denominator.get(),
-            self.advanced.enabled.get(), self.advanced.raw_values())
+            self.bpm.raw_value(), self.offset.raw_value(), self.selected_denominators(),
+            numerator, denominator, self.advanced.enabled.get(), self.advanced.raw_values())
 
     def set_busy(self, busy: bool) -> None:
         self.update_button.configure(state="disabled" if busy else "normal")

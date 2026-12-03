@@ -3,7 +3,7 @@
 import unittest
 from dataclasses import FrozenInstanceError
 
-from rhythm.settings import (
+from rhythm.ui.settings import (
     default_hop, frame_preview, frame_timing, hop_length_ms, parse_advanced_options,
     parse_bpm, parse_offset, parse_settings,
 )
@@ -84,9 +84,23 @@ class AdvancedOptionsTests(unittest.TestCase):
         self.assertEqual(frame_preview("pre_max", "2", self.timing(60)), "25.000 ms")
         self.assertEqual(frame_preview("wait", "2", self.timing(60)), "25.000 ms")
         for raw in ("1.5", "-1", "invalid"):
-            self.assertEqual(frame_preview("wait", raw, self.timing()), "— ms")
-        self.assertEqual(frame_preview("post_avg", "0", self.timing()), "— ms")
+            with self.assertRaises(ValueError) as invalid:
+                parse_advanced_options({"wait": raw}, True, self.timing())
+            self.assertEqual(frame_preview("wait", raw, self.timing()), str(invalid.exception))
+        self.assertEqual(frame_preview("post_avg", "0", self.timing()), "Post avg must be positive.")
         self.assertEqual(frame_preview("wait", "2", None), "— ms")
+
+    def test_preview_enforces_timing_limits_and_validates_without_timing(self):
+        with self.assertRaises(ValueError) as invalid:
+            parse_advanced_options({"wait": "10"}, True, self.timing())
+        self.assertEqual(frame_preview("wait", "10", self.timing()), str(invalid.exception))
+        self.assertEqual(frame_preview("wait", "invalid", None),
+                         "Wait must be an integer number of hop frames.")
+
+    def test_unknown_advanced_options_are_rejected_even_when_disabled(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled), self.assertRaisesRegex(ValueError, "Unknown onset option"):
+                parse_advanced_options({"unknown": ""}, enabled, self.timing())
 
     def test_bpm_and_offset_validation(self):
         for value in ("", "invalid", "0", "nan", "inf", "-1"):

@@ -4,8 +4,8 @@ import queue
 import unittest
 from unittest.mock import Mock, patch
 
-from rhythm.onset import Analysis
-from rhythm.settings import parse_settings
+from rhythm.onset import Analysis, OnsetDetector
+from rhythm.ui.settings import parse_settings
 from tests.ui_helpers import make_app
 
 
@@ -109,6 +109,21 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.detector.detect.side_effect = error
         self.app.analyze("audio.wav", self.settings)
         self.assertIs(self.app.results.get_nowait(), error)
+
+    @patch("rhythm.ui.app.messagebox.showerror")
+    def test_audio_dependent_detector_error_is_reported_by_the_ui(self, show_error):
+        # This form is valid; only detection can determine its audio is too short.
+        self.app.detector = OnsetDetector()
+        librosa = Mock()
+        librosa.load.return_value = ([0] * 100, 1000)
+        librosa.onset.onset_strength.return_value = [1]
+        with patch.dict("sys.modules", {"librosa": librosa}):
+            self.app.analyze("short.wav", self.settings)
+        self.app.poll_results()
+        self.assertIn("ValueError: Offset is beyond the available onset frames.",
+                      show_error.call_args.args[1])
+        self.app.settings_panel.set_busy.assert_called_once_with(False)
+        self.app.table.show_notes.assert_not_called()
 
     @patch("rhythm.ui.app.threading.Thread")
     def test_analysis_captures_settings_and_displays_using_that_snapshot(self, thread):
