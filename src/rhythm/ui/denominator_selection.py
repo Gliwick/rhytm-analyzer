@@ -27,14 +27,13 @@ class DenominatorSelection(FieldComponent):
 
         self.custom_enabled = tk.BooleanVar(self, value=False)
         self.custom = tk.StringVar(self)
-        ttk.Checkbutton(self.controls, text="Custom denominators",
+        ttk.Checkbutton(self.controls, text="Custom:",
                         variable=self.custom_enabled).grid(
-            row=1, column=0, sticky="w", pady=(6, 0))
+            row=0, column=1, sticky="w", padx=(8, 6))
         self.custom_entry = ttk.Entry(self.controls, textvariable=self.custom)
-        self.custom_entry.grid(row=2, column=0,
-                               sticky="ew", pady=(3, 0))
+        self.custom_entry.grid(row=0, column=2, sticky="ew")
         self.custom_entry.grid_remove()
-        self.controls.columnconfigure(0, weight=1)
+        self.controls.columnconfigure(2, weight=1)
         self.custom_enabled.trace_add("write", self._toggle_custom)
         self.custom.trace_add("write", self._changed)
         self.refresh()
