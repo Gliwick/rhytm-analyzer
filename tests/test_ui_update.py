@@ -47,7 +47,7 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.display_notes.assert_called_once()
         self.app.start_analysis.assert_not_called()
 
-    @patch("rhythm.ui.app.messagebox.showerror")
+    @patch("rhythm.ui.app.OnsetApp.show_note_error")
     def test_note_conversion_error_clears_previous_results(self, show_error):
         self.app.analysis = Mock(timestamps=(0, 100_000), duration=1.0)
         self.app.analysis_settings = parse_settings("120", "0", (2,), "1", "20", False, {})
@@ -67,6 +67,23 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.export_button.configure.assert_called_once_with(state="disabled")
         self.app.status.set.assert_called_once_with("Could not calculate note values.")
         show_error.assert_called_once()
+        message, log = show_error.call_args.args
+        self.assertEqual(message, "Duration rounds to zero.")
+        self.assertIn("Audio file: audio.wav", log)
+        self.assertIn("timestamps_us=[0, 100000]", log)
+        self.assertIn("corrected_duration_us=100000.0", log)
+        self.assertIn("ValueError: Duration rounds to zero.", log)
+
+    @patch("rhythm.ui.app.tk")
+    @patch("rhythm.ui.app.ttk")
+    def test_error_dialog_export_button_saves_captured_log(self, ttk, tk):
+        self.app.export_note_logs = Mock()
+        self.app.show_note_error("Duration rounds to zero.", "captured log")
+        buttons = [call.kwargs for call in ttk.Button.call_args_list]
+        export = next(button for button in buttons if button["text"] == "Export logs")
+        export["command"]()
+        self.app.export_note_logs.assert_called_once_with("captured log", tk.Toplevel.return_value)
+        self.app.root.wait_window.assert_called_once_with(tk.Toplevel.return_value)
 
     @patch("rhythm.ui.app.filedialog.askopenfilename", return_value="")
     def test_cancel_file_selection_preserves_current_path(self, _dialog):

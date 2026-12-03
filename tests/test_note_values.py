@@ -42,6 +42,25 @@ class PossibleNoteValuesTests(unittest.TestCase):
 
 
 class NoteValuesTests(unittest.TestCase):
+    def test_debug_log_keeps_all_inputs_and_partial_results_on_failure(self):
+        log = []
+        with self.assertRaisesRegex(ValueError, "rounds to zero"):
+            note_values([0, 125_001, 374_999, 900_000], 120, (2,), debug_log=log)
+        text = "\n".join(log)
+        self.assertIn("timestamps_us=[0, 125001, 374999, 900000]", text)
+        self.assertIn("bpm=120, denominators=(2,), offset_ms=0", text)
+        self.assertIn("possible_note_values=[NoteValue", text)
+        self.assertIn("note_index=2, onset_us=374999, accumulated_beats=1/2", text)
+        self.assertIn("corrected_duration_us=124999.0", text)
+        self.assertIn("chosen_fraction=0", text)
+        self.assertIn("completed_note_values=[NoteValue(numerator=1, denominator=2, microseconds=250000)]", text)
+
+    def test_debug_log_includes_all_successful_values(self):
+        log = []
+        notes = note_values([0, 250_000, 1_500_000], 120, (2,), debug_log=log)
+        self.assertEqual(log[-1], f"note_values result={notes!r}")
+        self.assertEqual(notes, [NoteValue(1, 2, 250_000), NoteValue(5, 2, 1_250_000)])
+
     def test_empty_or_single_onset_has_no_duration(self):
         for timestamps in ([], [100_000]):
             with self.subTest(timestamps=timestamps):

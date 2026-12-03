@@ -189,17 +189,21 @@ class OnsetApp:
     def display_notes(self) -> None:
         if self.analysis is None:
             return
+        debug_log = [f"Audio file: {self.path}", f"Analysis settings: {self.analysis_settings!r}",
+                     f"Analysis: {self.analysis!r}"]
         try:
             settings = self.analysis_settings
             timestamps = tuple(
                 t for t in self.analysis.timestamps
                 if t < round(self.analysis.duration * 1_000_000)
             )
-            notes = note_values(timestamps, settings.bpm, settings.denominators, settings.offset_ms)
+            notes = note_values(timestamps, settings.bpm, settings.denominators, settings.offset_ms,
+                                debug_log=debug_log)
         except ValueError as error:
             self.clear_results()
             self.status.set("Could not calculate note values.")
-            messagebox.showerror("Invalid settings", str(error), parent=self.root)
+            debug_log.append(f"{type(error).__name__}: {error}")
+            self.show_note_error(str(error), "\n".join(debug_log) + "\n")
             return
         self.notes = notes
         self.timestamps = tuple(t for t in self.analysis.timestamps
@@ -209,6 +213,44 @@ class OnsetApp:
         self.export_button.configure(state="normal" if notes else "disabled")
         self.audio_summary.set(f"{len(notes)} note values · Audio duration: {format_time(round(self.analysis.duration * 1_000_000))}")
         self.status.set("Ready.")
+
+    def show_note_error(self, message: str, log: str) -> None:
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Could not calculate note values")
+        dialog.transient(self.root)
+        content = ttk.Frame(dialog, padding=20)
+        content.pack(fill="both", expand=True)
+        ttk.Label(content, text=message, wraplength=460).pack(anchor="w")
+        controls = ttk.Frame(content)
+        controls.pack(fill="x", pady=(16, 0))
+        ttk.Button(controls, text="Export logs",
+                   command=lambda: self.export_note_logs(log, dialog)).pack(side="left")
+        close_button = ttk.Button(controls, text="OK", command=dialog.destroy)
+        close_button.pack(side="right", padx=(16, 0))
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
+        dialog.bind("<Return>", lambda event: dialog.destroy())
+        dialog.grab_set()
+        close_button.focus_set()
+        self.root.wait_window(dialog)
+
+    def export_note_logs(self, log: str, parent: tk.Misc) -> None:
+        audio_path = Path(self.path) if self.path else Path("audio")
+        path = filedialog.asksaveasfilename(
+            parent=parent,
+            title="Export note value logs",
+            initialdir=str(audio_path.parent),
+            initialfile=f"{audio_path.stem}_note_values.log",
+            defaultextension=".log",
+            filetypes=[("Log files", "*.log"), ("All files", "*")],
+        )
+        if not path:
+            return
+        try:
+            Path(path).write_text(log, encoding="utf-8")
+        except OSError as error:
+            messagebox.showerror("Export failed", str(error), parent=parent)
+            return
+        self.status.set(f"Exported note value logs to {Path(path).name}.")
 
     def output_indices(self) -> list[int]:
         if self.only_selected.get():

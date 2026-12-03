@@ -22,6 +22,32 @@ class ExportTests(unittest.TestCase):
         self.app.excel_compatible.get.return_value = True
 
     @patch("rhythm.ui.app.filedialog.asksaveasfilename")
+    def test_exports_complete_note_log_as_utf8(self, save_dialog):
+        log = "Audio file: пример.wav\nNoteValue(numerator=1, denominator=2, microseconds=250000)\n"
+        with TemporaryDirectory() as directory:
+            destination = Path(directory) / "debug.log"
+            save_dialog.return_value = str(destination)
+            self.app.export_note_logs(log, self.app.root)
+            self.assertEqual(destination.read_text(encoding="utf-8"), log)
+        options = save_dialog.call_args.kwargs
+        self.assertEqual(options["initialfile"], "example.track_note_values.log")
+        self.assertEqual(options["defaultextension"], ".log")
+        self.assertIs(options["parent"], self.app.root)
+
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename", return_value="")
+    def test_cancel_log_export_preserves_status(self, _save_dialog):
+        self.app.export_note_logs("log", self.app.root)
+        self.app.status.set.assert_not_called()
+
+    @patch("rhythm.ui.app.messagebox.showerror")
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename", return_value="/missing/directory/debug.log")
+    def test_log_write_failure_is_reported(self, _save_dialog, show_error):
+        self.app.export_note_logs("log", self.app.root)
+        show_error.assert_called_once()
+        self.assertIs(show_error.call_args.kwargs["parent"], self.app.root)
+        self.app.status.set.assert_not_called()
+
+    @patch("rhythm.ui.app.filedialog.asksaveasfilename")
     def test_exports_displayed_values_and_defaults(self, save_dialog):
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "result.csv"
