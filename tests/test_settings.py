@@ -71,9 +71,15 @@ class AdvancedOptionsTests(unittest.TestCase):
 
     def test_previews_show_defaults_and_edits(self):
         for name, expected in (("pre_max", "31.250 ms"), ("wait", "31.250 ms"),
-                               ("post_max", "≈ 6.250 ms"), ("pre_avg", "≈ 100.000 ms"),
-                               ("post_avg", "≈ 106.250 ms")):
+                               ("post_max", "librosa default"), ("pre_avg", "librosa default"),
+                               ("post_avg", "librosa default")):
             self.assertEqual(frame_preview(name, "", self.timing()), expected)
+        for name in ("post_max", "pre_avg", "post_avg"):
+            self.assertEqual(frame_preview(name, " ", None), "librosa default")
+            self.assertEqual(frame_preview(name, "2", self.timing()), "12.500 ms")
+        self.assertEqual(parse_advanced_options(
+            {name: "" for name in ("post_max", "pre_avg", "post_avg")}, True, self.timing()),
+            {"pre_max": 5, "wait": 5})
         self.assertEqual(frame_preview("pre_max", "2", self.timing()), "12.500 ms")
         self.assertEqual(frame_preview("pre_max", "2", self.timing(60)), "25.000 ms")
         self.assertEqual(frame_preview("wait", "2", self.timing(60)), "25.000 ms")

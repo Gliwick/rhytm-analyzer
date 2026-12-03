@@ -123,23 +123,17 @@ def parse_advanced_options(raw_fields: Mapping[str, str], enabled: bool,
 
 
 def frame_preview(name: str, raw: str, timing: FrameTiming | None) -> str:
-    """Show nominal frame duration; approximate implicit librosa defaults."""
+    """Show nominal duration for set values and identify implicit defaults."""
+    raw = raw.strip()
+    if not raw and name not in {"pre_max", "wait"}:
+        return "librosa default"
     if timing is None:
         return "— ms"
-    prefix = ""
     try:
-        if raw.strip():
-            frames = int(raw)
-            if frames < 0 or (name.startswith("post") and frames == 0):
-                raise ValueError
-        elif name in {"pre_max", "wait"}:
-            frames = timing.default_frames
-        else:
-            frames = 1 if name == "post_max" else math.floor(100 / timing.hop_ms)
-            if name == "post_avg":
-                frames += 1
-            prefix = "≈ "
-        return f"{prefix}{frames * timing.hop_ms:.3f} ms"
+        frames = int(raw) if raw else timing.default_frames
+        if frames < 0 or (name.startswith("post") and frames == 0):
+            raise ValueError
+        return f"{frames * timing.hop_ms:.3f} ms"
     except ValueError:
         return "— ms"
 
