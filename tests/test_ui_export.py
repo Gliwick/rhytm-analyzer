@@ -18,6 +18,8 @@ class ExportTests(unittest.TestCase):
         self.app.status = Mock()
         self.app.timestamps = (1_250_000, 62_500_000)
         self.app.notes = [Fraction(1, 2), Fraction(1, 4)]
+        self.app.excel_compatible = Mock()
+        self.app.excel_compatible.get.return_value = True
 
     @patch("ui.filedialog.asksaveasfilename")
     def test_exports_displayed_values_and_defaults(self, save_dialog):
@@ -29,11 +31,25 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual(file.readline(), "sep=,\r\n")
                 self.assertEqual(list(csv.reader(file)), [
                     ["Onset", "Timestamp ([m:]ss.mmm)", "Note value (beats)"],
-                    ["1", "1.250", "1/2"],
-                    ["2", "1:02.500", "1/4"],
+                    ["1", "1.250", '="1/2"'],
+                    ["2", "1:02.500", '="1/4"'],
                 ])
         self.assertEqual(save_dialog.call_args.kwargs["initialdir"], "/audio")
         self.assertEqual(save_dialog.call_args.kwargs["initialfile"], "example.track_notes.csv")
+
+    @patch("ui.filedialog.asksaveasfilename")
+    def test_exports_plain_csv_when_excel_compatibility_is_disabled(self, save_dialog):
+        self.app.excel_compatible.get.return_value = False
+        with TemporaryDirectory() as directory:
+            destination = Path(directory) / "result.csv"
+            save_dialog.return_value = str(destination)
+            self.app.export_csv()
+            with destination.open(newline="", encoding="utf-8") as file:
+                self.assertEqual(list(csv.reader(file)), [
+                    ["Onset", "Timestamp ([m:]ss.mmm)", "Note value (beats)"],
+                    ["1", "1.250", "1/2"],
+                    ["2", "1:02.500", "1/4"],
+                ])
 
     @patch("ui.filedialog.asksaveasfilename", return_value="")
     def test_cancel_does_not_update_status(self, _save_dialog):

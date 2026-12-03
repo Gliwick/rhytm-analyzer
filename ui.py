@@ -88,6 +88,11 @@ class OnsetApp:
         )
         self.export_button.pack(side="right", padx=(0, 8))
 
+        self.excel_compatible = tk.BooleanVar(value=True)
+        ttk.Checkbutton(content, text="Excel-compatible CSV", variable=self.excel_compatible).pack(
+            anchor="e", pady=(6, 0)
+        )
+
         settings = ttk.Frame(content)
         self.settings = settings
         settings.pack(fill="x", pady=(12, 0))
@@ -383,7 +388,8 @@ class OnsetApp:
         if not path:
             return
         try:
-            export_notes_csv(path, self.timestamps, self.notes)
+            export_notes_csv(path, self.timestamps, self.notes,
+                             excel_compatible=self.excel_compatible.get())
         except OSError as error:
             messagebox.showerror("Export failed", str(error), parent=self.root)
             return
