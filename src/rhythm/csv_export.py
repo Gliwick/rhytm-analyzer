@@ -2,9 +2,8 @@
 
 import csv
 from collections.abc import Sequence
+from fractions import Fraction
 from pathlib import Path
-
-from rhythm.note_values import NoteValue
 
 
 def format_time(microseconds: int) -> str:
@@ -16,7 +15,7 @@ def format_time(microseconds: int) -> str:
     return f"{seconds}.{milliseconds:03d}"
 
 
-def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequence[NoteValue],
+def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequence[Fraction],
                      *, excel_compatible: bool = False,
                      onset_numbers: Sequence[int] | None = None) -> None:
     """Write the displayed onset and note values to a CSV file."""

@@ -71,7 +71,7 @@ class UpdateNotesTests(unittest.TestCase):
         self.assertEqual(message, "Duration rounds to zero.")
         self.assertIn("Audio file: audio.wav", log)
         self.assertIn("timestamps_us=[0, 100000]", log)
-        self.assertIn("corrected_duration_us=100000.0", log)
+        self.assertIn("duration_us=100000.0", log)
         self.assertIn("ValueError: Duration rounds to zero.", log)
 
     @patch("rhythm.ui.app.tk")
@@ -164,8 +164,8 @@ class UpdateNotesTests(unittest.TestCase):
         self.app.settings_panel.read_settings.assert_not_called()
 
     def test_copy_uses_note_values(self):
-        from rhythm.note_values import NoteValue
-        self.app.notes = [NoteValue(1, 2, 250_000), NoteValue(1, 4, 125_000)]
+        from fractions import Fraction
+        self.app.notes = [Fraction(1, 2), Fraction(1, 4)]
         self.app.copy_timestamps()
         self.app.root.clipboard_append.assert_called_once_with("1/2\n1/4")
 

@@ -3,11 +3,12 @@
 import queue
 import threading
 import tkinter as tk
+from fractions import Fraction
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from rhythm.onset import Analysis, OnsetDetector
-from rhythm.note_values import NoteValue, note_values
+from rhythm.note_values import note_values
 from rhythm.csv_export import export_notes_csv, format_time
 from rhythm.ui.settings import AnalysisSettings
 from rhythm.ui.settings_panel import SettingsPanel
@@ -24,7 +25,7 @@ class OnsetApp:
         self.timestamps: tuple[int, ...] = ()
         self.analysis: Analysis | None = None
         self.path: str | None = None
-        self.notes: list[NoteValue] = []
+        self.notes: list[Fraction] = []
         root.title("Rhythm — onset timestamps")
         root.geometry("700x660")
         root.minsize(440, 360)

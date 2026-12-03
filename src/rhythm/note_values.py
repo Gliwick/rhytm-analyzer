@@ -1,17 +1,7 @@
 """Convert onset timestamps into approximated note values."""
 
-from dataclasses import dataclass
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from fractions import Fraction
-
-
-@dataclass(frozen=True)
-class NoteValue:
-    """A note duration expressed as a fraction of a beat and in microseconds."""
-
-    numerator: int
-    denominator: int
-    microseconds: int
 
 
 def _nearest_fraction(candidates: Sequence[Fraction], duration_beats: float) -> Fraction:
@@ -19,7 +9,7 @@ def _nearest_fraction(candidates: Sequence[Fraction], duration_beats: float) -> 
     return min(candidates, key=lambda f: (abs(float(f) - duration_beats), f))
 
 
-def possible_note_values(bpm: float, denominators: tuple[int, ...]) -> list[NoteValue]:
+def possible_note_values(bpm: float, denominators: tuple[int, ...]) -> list[Fraction]:
     """Build the sorted, deduplicated fractions of a beat in (0, 2]."""
     import math
 
@@ -28,25 +18,41 @@ def possible_note_values(bpm: float, denominators: tuple[int, ...]) -> list[Note
     if not denominators or any(d <= 0 for d in denominators):
         raise ValueError("Select at least one positive denominator.")
     fractions = sorted({Fraction(n, d) for d in denominators for n in range(1, 2 * d + 1)})
-    beat_us = 60_000_000 / bpm
-    return [NoteValue(f.numerator, f.denominator, round(float(f) * beat_us)) for f in fractions]
+    return fractions
+
+
+def _resolve_duration(
+    onset: int, anchor: float, beat_us: float, fractions: Sequence[Fraction],
+    *, index: int, log: Callable[[str], None],
+) -> Fraction:
+    """Quantize an onset's absolute position relative to the offset, in beats."""
+    duration = onset - anchor
+    full_beats, remainder_us = divmod(duration, beat_us)
+    remainder_beats = remainder_us / beat_us
+    rounded_remainder = _nearest_fraction(fractions, remainder_beats)
+    position = int(full_beats) + rounded_remainder
+    log(f"note_index={index}, onset_us={onset}, duration_us={duration!r}, "
+        f"full_beats={int(full_beats)}, remainder_beats={remainder_beats!r}, "
+        f"rounded_remainder={rounded_remainder}, position_beats={position}")
+    return position
 
 
 def note_values(
     timestamps: Sequence[int], bpm: float, denominators: tuple[int, ...], offset_ms: float = 0,
     *, debug_log: list[str] | None = None,
-) -> list[NoteValue]:
-    """Approximate note durations, correcting accumulated error at each onset.
+) -> list[Fraction]:
+    """Quantize onset positions within each beat, then difference them.
 
     Offset is the analysis start relative to the file, in milliseconds. Onsets
-    before it are ignored. The first retained onset anchors the accumulated
-    note duration; each subsequent onset is matched relative to that running
-    total. A note crossing a beat is composed of the fraction up to that
-    beat, complete two-beat portions, and an allowed fraction for the remainder.
-    A corrected duration that rounds to zero is invalid.
+    before it are ignored. Each retained onset is measured from the offset;
+    its complete beats are kept and its remainder is matched to an allowed
+    fraction in [0, 1]. A remainder rounded to 1 reaches the next full beat.
+    Consecutive quantized positions determine note durations.
+    The first retained onset must quantize to zero.
+    Two onsets at the same quantized position raise ValueError.
 
-    If supplied, debug_log receives inputs and calculation details, including
-    the failing duration when conversion cannot finish. Times are microseconds.
+    If supplied, debug_log receives inputs, quantized positions, and results.
+    Times are microseconds.
     """
     import math
 
@@ -60,36 +66,30 @@ def note_values(
     log(f"possible_note_values={values!r}")
     if not math.isfinite(offset_ms) or offset_ms < 0:
         raise ValueError("Offset must be a non-negative finite number.")
-    onsets = [t for t in timestamps if offset_ms * 1_000 <= t]
-    accumulated = Fraction(0)
-    anchor = onsets[0] if onsets else 0
+    anchor = offset_ms * 1_000
+    onsets = [t for t in timestamps if anchor <= t]
     beat_us = 60_000_000 / bpm
     log(f"retained_onsets_us={onsets!r}, anchor_us={anchor}, beat_us={beat_us!r}")
-    fractions = [Fraction(0), *[Fraction(value.numerator, value.denominator) for value in values]]
+    fractions = [Fraction(0), *[value for value in values if value <= 1]]
+    log(f"fractions={fractions!r}")
     result = []
-    for index, onset in enumerate(onsets[1:], start=1):
-        duration = onset - anchor - float(accumulated) * beat_us
-        until_beat = (-accumulated) % 1
-        duration_beats = duration / beat_us
-        log(f"note_index={index}, onset_us={onset}, accumulated_beats={accumulated}, "
-            f"corrected_duration_us={duration!r}, duration_beats={duration_beats!r}, "
-            f"until_beat={until_beat}")
-        if duration_beats <= until_beat:
-            candidates = [*fractions, until_beat]
-            fraction = _nearest_fraction(candidates, duration_beats)
-            log(f"candidates={candidates!r}, chosen_fraction={fraction}")
-        else:
-            portions, remainder = divmod(duration_beats - float(until_beat), 2)
-            rounded_remainder = _nearest_fraction(fractions, remainder)
-            fraction = until_beat + 2 * int(portions) + rounded_remainder
-            log(f"two_beat_portions={portions!r}, remainder_beats={remainder!r}, "
-                f"rounded_remainder={rounded_remainder}, chosen_fraction={fraction}")
+    for index, onset in enumerate(onsets):
+        position = _resolve_duration(
+            onset, anchor, beat_us, fractions, index=index, log=log,
+        )
+        if index == 0 and position != 0:
+            log(f"ERROR: First onset duration must round to zero. position_beats={position}")
+            raise ValueError("First onset duration must round to zero.")
+        result.append(position)
+    log(f"positions_beats={result!r}")
+    notes = []
+    for index, (previous, current) in enumerate(zip(result, result[1:]), start=1):
+        fraction = current - previous
         if fraction == 0:
-            log(f"ERROR: Duration rounds to zero. completed_note_values={result!r}")
+            log(f"ERROR: Duration rounds to zero. note_index={index}, "
+                f"position_beats={current}, completed_note_values={notes!r}")
             raise ValueError("Duration rounds to zero.")
-        result.append(NoteValue(fraction.numerator, fraction.denominator,
-                                round(float(fraction) * beat_us)))
-        accumulated += fraction
-        log(f"note_value={result[-1]!r}, accumulated_beats={accumulated}")
-    log(f"note_values result={result!r}")
-    return result
+        notes.append(fraction)
+        log(f"note_value={notes[-1]!r}, position_beats={current}")
+    log(f"note_values result={notes!r}")
+    return notes

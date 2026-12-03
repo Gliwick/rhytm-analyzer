@@ -23,7 +23,7 @@ class ExportTests(unittest.TestCase):
 
     @patch("rhythm.ui.app.filedialog.asksaveasfilename")
     def test_exports_complete_note_log_as_utf8(self, save_dialog):
-        log = "Audio file: пример.wav\nNoteValue(numerator=1, denominator=2, microseconds=250000)\n"
+        log = "Audio file: пример.wav\nFraction(1, 2)\n"
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "debug.log"
             save_dialog.return_value = str(destination)

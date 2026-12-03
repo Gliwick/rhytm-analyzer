@@ -1,11 +1,11 @@
 """Scrollable onset and note-value table."""
 
 from collections.abc import Sequence
+from fractions import Fraction
 import tkinter as tk
 from tkinter import ttk
 
 from rhythm.csv_export import format_time
-from rhythm.note_values import NoteValue
 
 
 class ResultsTable(ttk.Frame):
@@ -34,7 +34,7 @@ class ResultsTable(ttk.Frame):
         selected = set(self.tree.selection())
         return [i for i, item in enumerate(self.tree.get_children()) if item in selected]
 
-    def show_notes(self, timestamps: Sequence[int], notes: Sequence[NoteValue]) -> None:
+    def show_notes(self, timestamps: Sequence[int], notes: Sequence[Fraction]) -> None:
         self.clear()
         for number, (timestamp, note) in enumerate(zip(timestamps, notes), start=1):
             self.tree.insert("", "end", values=(number, format_time(timestamp),

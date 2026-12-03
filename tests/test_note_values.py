@@ -2,7 +2,9 @@
 
 import unittest
 
-from rhythm.note_values import NoteValue, note_values, possible_note_values
+from fractions import Fraction
+
+from rhythm.note_values import note_values, possible_note_values
 
 
 class PossibleNoteValuesTests(unittest.TestCase):
@@ -10,25 +12,19 @@ class PossibleNoteValuesTests(unittest.TestCase):
         self.assertEqual(
             possible_note_values(120, (2, 4)),
             [
-                NoteValue(1, 4, 125_000),
-                NoteValue(1, 2, 250_000),
-                NoteValue(3, 4, 375_000),
-                NoteValue(1, 1, 500_000),
-                NoteValue(5, 4, 625_000),
-                NoteValue(3, 2, 750_000),
-                NoteValue(7, 4, 875_000),
-                NoteValue(2, 1, 1_000_000),
+                Fraction(1, 4),
+                Fraction(1, 2),
+                Fraction(3, 4),
+                Fraction(1, 1),
+                Fraction(5, 4),
+                Fraction(3, 2),
+                Fraction(7, 4),
+                Fraction(2, 1),
             ],
         )
 
-    def test_tempo_changes_durations(self):
-        self.assertEqual(possible_note_values(60, (2,))[0], NoteValue(1, 2, 500_000))
-        self.assertEqual(possible_note_values(120, (2,))[0], NoteValue(1, 2, 250_000))
-
-    def test_durations_are_rounded_to_integer_microseconds(self):
-        values = possible_note_values(137, (2,))
-        self.assertEqual(values[0].microseconds, 218_978)
-        self.assertTrue(all(type(value.microseconds) is int for value in values))
+    def test_beat_fractions_are_independent_of_tempo(self):
+        self.assertEqual(possible_note_values(60, (2,)), possible_note_values(120, (2,)))
 
     def test_invalid_bpm(self):
         for bpm in (0, -1, float("nan"), float("inf"), float("-inf")):
@@ -42,6 +38,26 @@ class PossibleNoteValuesTests(unittest.TestCase):
 
 
 class NoteValuesTests(unittest.TestCase):
+    def test_logged_onsets_with_short_intervals(self):
+        timestamps = [
+            3_793_333, 4_000_000, 4_040_000, 4_273_333, 4_513_333,
+            4_760_000, 5_000_000, 5_180_000, 5_253_333, 5_306_667,
+        ]
+        self.assertEqual(
+            note_values(timestamps, 150.0, (3, 4, 5), offset_ms=3772),
+            [
+                Fraction(3, 5),
+                Fraction(1, 15),
+                Fraction(7, 12),
+                Fraction(11, 20),
+                Fraction(7, 10),
+                Fraction(1, 2),
+                Fraction(1, 2),
+                Fraction(1, 6),
+                Fraction(2, 15),
+            ],
+        )
+
     def test_debug_log_keeps_all_inputs_and_partial_results_on_failure(self):
         log = []
         with self.assertRaisesRegex(ValueError, "rounds to zero"):
@@ -49,35 +65,57 @@ class NoteValuesTests(unittest.TestCase):
         text = "\n".join(log)
         self.assertIn("timestamps_us=[0, 125001, 374999, 900000]", text)
         self.assertIn("bpm=120, denominators=(2,), offset_ms=0", text)
-        self.assertIn("possible_note_values=[NoteValue", text)
-        self.assertIn("note_index=2, onset_us=374999, accumulated_beats=1/2", text)
-        self.assertIn("corrected_duration_us=124999.0", text)
-        self.assertIn("chosen_fraction=0", text)
-        self.assertIn("completed_note_values=[NoteValue(numerator=1, denominator=2, microseconds=250000)]", text)
+        self.assertIn("possible_note_values=[Fraction", text)
+        self.assertIn("note_index=2, onset_us=374999, duration_us=374999", text)
+        self.assertIn("position_beats=1/2", text)
+        self.assertIn("ERROR: Duration rounds to zero. note_index=2", text)
+        self.assertIn("completed_note_values=[Fraction(1, 2)]", text)
 
     def test_debug_log_includes_all_successful_values(self):
         log = []
         notes = note_values([0, 250_000, 1_500_000], 120, (2,), debug_log=log)
         self.assertEqual(log[-1], f"note_values result={notes!r}")
-        self.assertEqual(notes, [NoteValue(1, 2, 250_000), NoteValue(5, 2, 1_250_000)])
+        self.assertEqual(notes, [Fraction(1, 2), Fraction(5, 2)])
 
     def test_empty_or_single_onset_has_no_duration(self):
         for timestamps in ([], [100_000]):
             with self.subTest(timestamps=timestamps):
                 self.assertEqual(note_values(timestamps, 120, (2,)), [])
 
-    def test_matches_consecutive_durations_and_excludes_last_onset(self):
+    def test_first_onset_rounds_to_zero_without_being_appended(self):
+        log = []
+        self.assertEqual(
+            note_values([100_000, 250_000], 120, (2,), debug_log=log),
+            [Fraction(1, 2)],
+        )
+        text = "\n".join(log)
+        self.assertIn("note_index=0, onset_us=100000, duration_us=100000", text)
+        self.assertIn("rounded_remainder=0, position_beats=0", text)
+
+    def test_first_retained_onset_must_round_to_zero(self):
+        for timestamps, offset_ms in (
+            ([150_000], 0),
+            ([150_000, 400_000], 0),
+            ([0, 950_000, 1_200_000], 800),
+        ):
+            with self.subTest(timestamps=timestamps, offset_ms=offset_ms):
+                log = []
+                with self.assertRaisesRegex(ValueError, "First onset duration must round to zero"):
+                    note_values(timestamps, 120, (2,), offset_ms, debug_log=log)
+                self.assertIn("ERROR: First onset duration must round to zero.", "\n".join(log))
+
+    def test_returns_differences_between_consecutive_positions(self):
         self.assertEqual(
             note_values([0, 250_000, 750_000], 120, (2,)),
-            [NoteValue(1, 2, 250_000), NoteValue(1, 1, 500_000)],
+            [Fraction(1, 2), Fraction(1, 1)],
         )
 
     def test_chooses_nearest_and_shorter_value_on_tie(self):
         for duration, expected in (
-            (125_001, NoteValue(1, 2, 250_000)),
-            (300_000, NoteValue(1, 2, 250_000)),
-            (375_000, NoteValue(1, 2, 250_000)),
-            (400_000, NoteValue(1, 1, 500_000)),
+            (125_001, Fraction(1, 2)),
+            (300_000, Fraction(1, 2)),
+            (375_000, Fraction(1, 2)),
+            (400_000, Fraction(1, 1)),
         ):
             with self.subTest(duration=duration):
                 self.assertEqual(note_values([0, duration], 120, (2,)), [expected])
@@ -87,17 +125,17 @@ class NoteValuesTests(unittest.TestCase):
             with self.subTest(duration=duration), self.assertRaisesRegex(ValueError, "rounds to zero"):
                 note_values([0, duration], 120, (2,))
 
-    def test_checks_duration_after_accumulated_error_correction(self):
+    def test_rejects_onsets_at_same_quantized_position(self):
         with self.assertRaisesRegex(ValueError, "rounds to zero"):
             note_values([0, 125_001, 374_999], 120, (2,))
 
     def test_two_beats_and_longer_durations(self):
         for duration, expected in (
-            (1_000_000, NoteValue(2, 1, 1_000_000)),
-            (1_250_000, NoteValue(5, 2, 1_250_000)),
-            (1_900_000, NoteValue(4, 1, 2_000_000)),
-            (2_000_000, NoteValue(4, 1, 2_000_000)),
-            (3_300_000, NoteValue(13, 2, 3_250_000)),
+            (1_000_000, Fraction(2, 1)),
+            (1_250_000, Fraction(5, 2)),
+            (1_900_000, Fraction(4, 1)),
+            (2_000_000, Fraction(4, 1)),
+            (3_300_000, Fraction(13, 2)),
         ):
             with self.subTest(duration=duration):
                 self.assertEqual(note_values([0, duration], 120, (2,)), [expected])
@@ -106,43 +144,46 @@ class NoteValuesTests(unittest.TestCase):
         timestamps = [0, 250_000, 750_000, 1_000_000]
         self.assertEqual(
             note_values(timestamps, 120, (2,), offset_ms=250),
-            [NoteValue(1, 1, 500_000), NoteValue(1, 2, 250_000)],
+            [Fraction(1, 1), Fraction(1, 2)],
         )
         self.assertEqual(note_values(timestamps, 120, (2,), offset_ms=1001), [])
 
-    def test_accumulated_rounding_error_is_corrected(self):
+    def test_quantized_positions_preserve_total_over_complete_beats(self):
         for interval in (300_000, 450_000):
             with self.subTest(interval=interval):
                 notes = note_values([i * interval for i in range(11)], 120, (2,))
                 self.assertEqual(len(notes), 10)
-                self.assertEqual(sum(note.microseconds for note in notes), 10 * interval)
+                self.assertEqual(sum(notes), Fraction(10 * interval, 500_000))
 
-    def test_accumulation_does_not_round_each_note_to_microseconds(self):
+    def test_rounding_error_does_not_accumulate(self):
         beat_us = 60_000_000 / 137
         timestamps = [round(i * beat_us / 2) for i in range(101)]
-        # Just below the midpoint between a half-beat and a full beat.
+        # Just below the midpoint between the next half-beat and full beat.
         timestamps.append(round(50 * beat_us + 0.75 * beat_us - 3))
         notes = note_values(timestamps, 137, (2,))
-        self.assertEqual((notes[-1].numerator, notes[-1].denominator), (1, 2))
+        self.assertEqual(notes, [Fraction(1, 2)] * 101)
+        self.assertEqual(sum(notes), Fraction(101, 2))
 
-    def test_accumulation_starts_at_first_retained_onset(self):
+    def test_positions_are_anchored_to_offset(self):
+        log = []
         notes = note_values([0, 900_000, 1_200_000, 1_500_000, 1_800_000],
-                            120, (2,), offset_ms=800)
-        self.assertEqual([note.microseconds for note in notes],
-                         [250_000, 250_000, 500_000])
+                            120, (2,), offset_ms=800, debug_log=log)
+        self.assertEqual(notes, [Fraction(1), Fraction(1, 2), Fraction(1, 2)])
+        self.assertIn("anchor_us=800000", "\n".join(log))
 
-    def test_accumulation_includes_long_notes_and_exact_two_beat_portions(self):
+    def test_default_offset_anchors_positions_to_file_start(self):
+        notes = note_values([100_000, 400_000, 650_000], 120, (2,))
+        self.assertEqual(notes, [Fraction(1), Fraction(1, 2)])
+
+    def test_positions_include_complete_beats_for_long_notes(self):
         notes = note_values([0, 2_000_000, 5_300_000, 5_600_000, 5_900_000],
                             120, (2,))
-        self.assertEqual([note.microseconds for note in notes],
-                         [2_000_000, 3_250_000, 250_000, 500_000])
+        self.assertEqual(notes, [Fraction(4), Fraction(13, 2), Fraction(1, 2), Fraction(1)])
 
-    def test_crossing_beat_combines_remaining_beat_and_allowed_fraction(self):
+    def test_differences_between_positions_crossing_beats(self):
         notes = note_values([0, 166_667, 625_000, 1_625_000], 120, (3, 4))
         self.assertEqual([(note.numerator, note.denominator) for note in notes],
                          [(1, 3), (11, 12), (2, 1)])
-        self.assertEqual([note.microseconds for note in notes],
-                         [166_667, 458_333, 1_000_000])
 
     def test_combined_note_can_have_denominator_above_allowed_maximum(self):
         notes = note_values([0, 250_000, 666_667, 833_333], 120, (2, 3))
