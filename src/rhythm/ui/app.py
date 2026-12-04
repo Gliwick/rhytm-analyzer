@@ -57,11 +57,8 @@ class OnsetApp:
         file_info.pack(fill="x", pady=(12, 8))
         file_info.columnconfigure(0, weight=1)
         self.filename = tk.StringVar(root, value="No file selected")
-        filename_label = ttk.Label(file_info, textvariable=self.filename, wraplength=570)
-        filename_label.grid(row=0, column=0, sticky="w")
-        filename_label.bind(
-            "<Configure>", lambda event: filename_label.configure(wraplength=event.width)
-        )
+        filename_label = ttk.Label(file_info, textvariable=self.filename, width=1)
+        filename_label.grid(row=0, column=0, sticky="ew")
         self.audio_summary = tk.StringVar(root, value="")
         ttk.Label(file_info, textvariable=self.audio_summary).grid(
             row=0, column=1, sticky="e", padx=(12, 0)
