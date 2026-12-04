@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from rhythm.onset import Analysis, OnsetDetector
-from rhythm.note_values import note_values
+from rhythm.note_values import beat_positions, note_values
 from rhythm.csv_export import export_notes_csv, format_beats, format_time
 from rhythm.ui.settings import AnalysisSettings
 from rhythm.ui.settings_panel import SettingsPanel
@@ -286,10 +286,12 @@ class OnsetApp:
         if not path:
             return
         try:
+            positions = beat_positions(self.notes)
             export_notes_csv(path, [self.timestamps[i] for i in indices],
                              [self.notes[i] for i in indices],
                              excel_compatible=self.excel_compatible.get(),
-                             end_timestamps=[self.timestamps[i + 1] for i in indices])
+                             end_timestamps=[self.timestamps[i + 1] for i in indices],
+                             end_positions=[positions[i] + self.notes[i] for i in indices])
         except OSError as error:
             messagebox.showerror("Export failed", str(error), parent=self.root)
             return

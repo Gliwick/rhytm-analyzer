@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from rhythm.csv_export import format_beats, format_time
+from rhythm.note_values import beat_positions
 
 
 class ResultsTable(ttk.Frame):
@@ -18,7 +19,7 @@ class ResultsTable(ttk.Frame):
         self.tree.heading("start", text="Start ([m:]ss.mmm)")
         self.tree.heading("interval", text="Interval (time)")
         self.tree.heading("note", text="Interval (beats)")
-        self.tree.heading("end", text="End ([m:]ss.mmm)")
+        self.tree.heading("end", text="End (beats)")
         for column in ("start", "interval", "note", "end"):
             self.tree.column(column, width=150, anchor="center")
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
@@ -36,8 +37,9 @@ class ResultsTable(ttk.Frame):
 
     def show_notes(self, timestamps: Sequence[int], notes: Sequence[Fraction]) -> None:
         self.clear()
-        for start, end, note in zip(timestamps, timestamps[1:], notes):
+        for start, end, note, position in zip(timestamps, timestamps[1:], notes,
+                                               beat_positions(notes)):
             self.tree.insert("", "end", values=(format_time(start),
                                                 format_time(end - start),
                                                 format_beats(note),
-                                                format_time(end)))
+                                                format_beats(position + note)))

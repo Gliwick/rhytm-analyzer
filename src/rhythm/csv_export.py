@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
+from rhythm.note_values import beat_positions
+
 
 def format_beats(value: Fraction) -> str:
     """Format beats as an integer, proper fraction, or mixed fraction."""
@@ -26,11 +28,12 @@ def format_time(microseconds: int) -> str:
 
 def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequence[Fraction],
                      *, excel_compatible: bool = False,
-                     end_timestamps: Sequence[int] | None = None) -> None:
-    """Write start times, time intervals, beat intervals, and end times to CSV.
+                     end_timestamps: Sequence[int] | None = None,
+                     end_positions: Sequence[Fraction] | None = None) -> None:
+    """Write start times, time intervals, beat intervals, and end beat positions to CSV.
 
-    Timestamps include the final endpoint. Supply original end timestamps when
-    exporting a subset of the intervals.
+    Timestamps include the final endpoint. Supply original end timestamps and beat
+    positions when exporting a subset of the intervals.
     """
     with open(path, "w", newline="", encoding="utf-8") as file:
         if excel_compatible:
@@ -38,13 +41,18 @@ def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequenc
             file.write("sep=,\r\n")
         writer = csv.writer(file)
         writer.writerow(("Start ([m:]ss.mmm)", "Interval (time)",
-                         "Interval (beats)", "End ([m:]ss.mmm)"))
+                         "Interval (beats)", "End (beats)"))
         if end_timestamps is None:
             end_timestamps = timestamps[1:]
-        for start, end, note in zip(timestamps, end_timestamps, notes):
+        if end_positions is None:
+            end_positions = [position + note for position, note
+                             in zip(beat_positions(notes), notes)]
+        for start, end, note, position in zip(timestamps, end_timestamps, notes, end_positions):
             value = format_beats(note)
+            end_value = format_beats(position)
             if excel_compatible:
                 # A text formula prevents Excel from interpreting fractions as dates.
                 value = f'="{value}"'
+                end_value = f'="{end_value}"'
             writer.writerow((format_time(start), format_time(end - start),
-                             value, format_time(end)))
+                             value, end_value))
