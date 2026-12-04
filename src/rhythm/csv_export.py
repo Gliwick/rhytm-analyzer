@@ -5,8 +5,6 @@ from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
-from rhythm.note_values import beat_positions
-
 
 def format_beats(value: Fraction) -> str:
     """Format beats as an integer, proper fraction, or mixed fraction."""
@@ -28,24 +26,25 @@ def format_time(microseconds: int) -> str:
 
 def export_notes_csv(path: str | Path, timestamps: Sequence[int], notes: Sequence[Fraction],
                      *, excel_compatible: bool = False,
-                     positions: Sequence[Fraction] | None = None) -> None:
-    """Write timestamps, beat intervals, and cumulative beat positions to CSV.
+                     end_timestamps: Sequence[int] | None = None) -> None:
+    """Write start times, time intervals, beat intervals, and end times to CSV.
 
-    Supply original positions when exporting a subset of the intervals.
+    Timestamps include the final endpoint. Supply original end timestamps when
+    exporting a subset of the intervals.
     """
     with open(path, "w", newline="", encoding="utf-8") as file:
         if excel_compatible:
             # Excel otherwise chooses the separator from the system's regional settings.
             file.write("sep=,\r\n")
         writer = csv.writer(file)
-        writer.writerow(("Onset timestamp ([m:]ss.mmm)", "Interval (beats)", "Position (beats)"))
-        if positions is None:
-            positions = beat_positions(notes)
-        for timestamp, note, position in zip(timestamps, notes, positions):
+        writer.writerow(("Start ([m:]ss.mmm)", "Interval (time)",
+                         "Interval (beats)", "End ([m:]ss.mmm)"))
+        if end_timestamps is None:
+            end_timestamps = timestamps[1:]
+        for start, end, note in zip(timestamps, end_timestamps, notes):
             value = format_beats(note)
-            position_value = format_beats(position)
             if excel_compatible:
                 # A text formula prevents Excel from interpreting fractions as dates.
                 value = f'="{value}"'
-                position_value = f'="{position_value}"'
-            writer.writerow((format_time(timestamp), value, position_value))
+            writer.writerow((format_time(start), format_time(end - start),
+                             value, format_time(end)))

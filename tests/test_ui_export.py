@@ -12,22 +12,23 @@ from rhythm.csv_export import export_notes_csv
 
 
 class ExportTests(unittest.TestCase):
-    def test_standalone_export_accumulates_positions(self):
+    def test_standalone_export_uses_consecutive_onset_times(self):
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "result.csv"
-            export_notes_csv(destination, [0, 100, 200],
+            export_notes_csv(destination, [0, 500_000, 1_250_000, 2_000_000],
                              [Fraction(7, 3), Fraction(1, 2), Fraction(2)])
             with destination.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.reader(file))
-            self.assertEqual([row[1] for row in rows[1:]], ["2 1/3", "1/2", "2"])
-            self.assertEqual([row[2] for row in rows[1:]], ["0", "2 1/3", "2 5/6"])
+            self.assertEqual([row[2] for row in rows[1:]], ["2 1/3", "1/2", "2"])
+            self.assertEqual([row[1] for row in rows[1:]], ["0.500", "0.750", "0.750"])
+            self.assertEqual([row[3] for row in rows[1:]], ["0.500", "1.250", "2.000"])
 
     def setUp(self):
         self.app = make_app()
         self.app.path = "/audio/example.track.wav"
         self.app.root = Mock()
         self.app.status = Mock()
-        self.app.timestamps = (1_250_000, 62_500_000)
+        self.app.timestamps = (1_250_000, 62_500_000, 63_000_000)
         self.app.notes = [Fraction(1, 2), Fraction(1, 4)]
         self.app.excel_compatible = Mock()
         self.app.excel_compatible.get.return_value = True
@@ -67,9 +68,9 @@ class ExportTests(unittest.TestCase):
             with destination.open(newline="", encoding="utf-8") as file:
                 self.assertEqual(file.readline(), "sep=,\r\n")
                 self.assertEqual(list(csv.reader(file)), [
-                    ["Onset timestamp ([m:]ss.mmm)", "Interval (beats)", "Position (beats)"],
-                    ["1.250", '="1/2"', '="0"'],
-                    ["1:02.500", '="1/4"', '="1/2"'],
+                    ["Start ([m:]ss.mmm)", "Interval (time)", "Interval (beats)", "End ([m:]ss.mmm)"],
+                    ["1.250", "1:01.250", '="1/2"', "1:02.500"],
+                    ["1:02.500", "0.500", '="1/4"', "1:03.000"],
                 ])
         self.assertEqual(save_dialog.call_args.kwargs["initialdir"], "/audio")
         self.assertEqual(save_dialog.call_args.kwargs["initialfile"], "example.track_notes.csv")
@@ -83,9 +84,9 @@ class ExportTests(unittest.TestCase):
             self.app.export_csv()
             with destination.open(newline="", encoding="utf-8") as file:
                 self.assertEqual(list(csv.reader(file)), [
-                    ["Onset timestamp ([m:]ss.mmm)", "Interval (beats)", "Position (beats)"],
-                    ["1.250", "1/2", "0"],
-                    ["1:02.500", "1/4", "1/2"],
+                    ["Start ([m:]ss.mmm)", "Interval (time)", "Interval (beats)", "End ([m:]ss.mmm)"],
+                    ["1.250", "1:01.250", "1/2", "1:02.500"],
+                    ["1:02.500", "0.500", "1/4", "1:03.000"],
                 ])
 
     @patch("rhythm.ui.app.filedialog.asksaveasfilename", return_value="")
@@ -112,7 +113,7 @@ class ExportTests(unittest.TestCase):
             self.app.export_csv()
             with destination.open(newline="", encoding="utf-8") as file:
                 file.readline()
-                self.assertEqual(list(csv.reader(file))[1:], [["1:02.500", '="1/4"', '="1/2"']])
+                self.assertEqual(list(csv.reader(file))[1:], [["1:02.500", "0.500", '="1/4"', "1:03.000"]])
 
     @patch("rhythm.ui.app.filedialog.asksaveasfilename")
     def test_empty_selection_does_not_copy_or_export(self, save_dialog):
